@@ -5,8 +5,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gta6_radio/data/zip_stored_reader.dart';
 
-/// Monta um ZIP stored mínimo em memória (sem compressão, sem CRC real:
-/// o leitor não valida CRC, igual ao uso no app).
+/// ZIP stored mínimo em memória (leitor não valida CRC).
 Uint8List buildStoredZip(Map<String, List<int>> files) {
   final out = BytesBuilder();
   final central = BytesBuilder();
@@ -96,7 +95,6 @@ void main() {
     test('recusa entrada comprimida com erro claro', () async {
       final zipFile = File('${tempDir.path}/radios.zip');
       final bytes = buildStoredZip({'flash-fm/A.mp3': [1, 2, 3]});
-      // Marca o método como deflate (8) no cabeçalho central.
       final data = ByteData.sublistView(bytes);
       final centralStart = bytes.length - 22 - 46 - 'flash-fm/A.mp3'.length;
       data.setUint16(centralStart + 10, 8, Endian.little);

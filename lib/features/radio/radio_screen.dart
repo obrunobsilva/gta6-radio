@@ -1,5 +1,4 @@
-// material_ui so existe no Flutter novo (3.47+); manter
-// material.dart p/ compatibilidade com Flutter >= 3.27.
+// material.dart (não material_ui) p/ compatibilidade com Flutter >= 3.27.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
@@ -8,17 +7,9 @@ import '../../services/radio_controller.dart';
 import 'layouts/radio_layouts.dart';
 import 'widgets/vice_background.dart';
 
-/// Tela principal da rádio — funciona na multimídia e no celular.
-///
-/// O layout se adapta ao espaço (ver `core/layout/responsive_layout.dart`):
-/// - multimídia/tela larga: fileira em destaque, controles grandes;
-/// - celular em pé: estação grande no centro, controles empilhados;
-/// - celular deitado: fileira de um lado, tocando agora + controles
-///   do outro.
-/// Girar o aparelho troca o layout na hora, sem reiniciar a rádio.
-///
-/// Sem botão de voltar desenhado: ela É a tela inicial. O botão voltar
-/// físico aqui não fecha a música (PopScope).
+/// Tela principal. Layout adaptativo (ver `core/layout/`); girar o
+/// aparelho não reinicia a rádio. Sem voltar desenhado (é a inicial)
+/// e o voltar físico não fecha a música (PopScope).
 class RadioScreen extends StatefulWidget {
   const RadioScreen({super.key, required this.controller});
 
@@ -64,9 +55,8 @@ class _RadioScreenState extends State<RadioScreen> {
     }
   }
 
-  /// PageController da fileira, recriado quando o layout muda porque
-  /// a fração de largura do cartão é diferente em cada layout.
-  /// A página atual é preservada: girar o celular não troca a estação.
+  /// Recriado quando o layout muda (fração do cartão difere),
+  /// preservando a página: girar não troca a estação.
   PageController _controllerFor(RadioLayoutKind kind, int initialPage) {
     if (_pageController != null && _pageControllerLayout == kind) {
       return _pageController!;
@@ -87,8 +77,7 @@ class _RadioScreenState extends State<RadioScreen> {
 
   void _onPageChanged(int index) {
     final stations = controller.visibleStations;
-    // A fileira pode encolher (estações desligadas nas configurações)
-    // com a página antiga além do fim: ignora índice inválido.
+    // Fileira pode encolher (estações desligadas): ignora índice inválido.
     if (index < 0 || index >= stations.length) return;
     _page = index;
     controller.tune(stations[index]);
@@ -105,7 +94,6 @@ class _RadioScreenState extends State<RadioScreen> {
   @override
   Widget build(BuildContext context) {
     return PopScope(
-      // Botão voltar físico na tela principal: não fecha a música.
       canPop: false,
       child: Scaffold(
         body: ViceBackground(

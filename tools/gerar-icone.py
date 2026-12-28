@@ -52,7 +52,6 @@ def text_mask(text, font_size, stretch_y=1.0, spacing=0):
             x += d.textlength(ch, font=f) + spacing * SS
     else:
         d.text((4 * SS, 4 * SS), text, font=f, fill=(255, 255, 255, 255))
-    # recorta pelo bbox real
     bbox = img.getchannel("A").getbbox()
     img = img.crop(bbox)
     if stretch_y != 1.0:
@@ -69,7 +68,6 @@ def outline_of(mask, width, color):
         dx = int(math.cos(math.radians(ang)) * width * SS)
         dy = int(math.sin(math.radians(ang)) * width * SS)
         out.alpha_composite(solid, (pad + dx, pad + dy))
-    # preenchimento interno do contorno
     out.alpha_composite(solid, (pad, pad))
     return out, pad
 
@@ -94,18 +92,14 @@ def vi_art(font_size):
     """VI preenchido com pôr do sol + palmeiras, contorno branco e escuro."""
     mask = text_mask("VI", font_size, stretch_y=1.12)
     w, h = mask.size
-    # céu pôr do sol
     sky = vgrad(max(w, h), [(0.0, (58, 16, 120)), (0.38, (150, 45, 190)),
                             (0.62, (236, 47, 150)), (0.82, (255, 110, 90)),
                             (1.0, (255, 170, 70))]).crop((0, 0, w, h)).convert("RGBA")
     d = ImageDraw.Draw(sky)
-    # sol
     r = int(h * 0.20)
     cx, cy = int(w * 0.52), int(h * 0.58)
     d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=(255, 224, 150, 255))
-    # mar/terra embaixo
     d.rectangle([0, int(h * 0.80), w, h], fill=(40, 8, 74, 255))
-    # palmeiras
     palm(d, int(w * 0.16), int(h * 0.98), int(h * 0.52) // SS, lean=1)
     palm(d, int(w * 0.86), int(h * 0.98), int(h * 0.44) // SS, lean=-1)
     palm(d, int(w * 0.68), int(h * 0.98), int(h * 0.30) // SS, lean=1)
@@ -143,7 +137,7 @@ def compose(scale=1.0):
         y += art.height + gap
     return layer.resize((S, S), Image.LANCZOS)
 
-# Fundo: noite Vice City escura com brilho rosa embaixo (como o logo oficial)
+# Fundo: noite Vice City com brilho rosa embaixo.
 bg = vgrad(S, [(0.0, (16, 4, 42)), (0.55, (43, 10, 84)), (0.85, (94, 20, 110)),
                (1.0, (150, 35, 110))]).convert("RGBA")
 

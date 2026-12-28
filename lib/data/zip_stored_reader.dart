@@ -2,21 +2,12 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
-/// Leitor de ZIP *sem compressão* (método "stored"), com suporte a ZIP64.
+/// Leitor de ZIP stored (sem compressão), com ZIP64.
 ///
-/// Por que próprio e não um pacote? O pacote de músicas tem ~4 GB.
-/// Ler o ZIP inteiro pra memória ou descompactar tudo mataria a
-/// multimídia. Aqui a gente lê só o índice (diretório central, no fim
-/// do arquivo) e, na hora de tocar, copia os bytes daquela música
-/// direto do ponto certo do arquivo — leitura instantânea, igual
-/// arquivo solto, sem extrair o pacote inteiro.
-///
-/// ZIP64 é obrigatório aqui: ~792 músicas a 192 kbps passam de 4 GB,
-/// e ZIP comum estoura em 4 GiB (tamanhos/offsets de 32 bits). Os
-/// geradores (7-Zip, `zip -0`) criam ZIP64 automaticamente nesse caso.
-///
-/// Requisito: ZIP criado SEM compressão (ver README). Entradas
-/// comprimidas (deflate) são recusadas com erro claro.
+/// Próprio porque o pacote tem ~4 GB: lê só o diretório central e copia
+/// os bytes da música tocada direto do offset, sem extrair o pacote.
+/// ZIP64 é obrigatório acima de 4 GiB. Entradas deflate são recusadas
+/// com erro claro (pacote deve ser gerado sem compressão; ver README).
 class ZipEntryInfo {
   const ZipEntryInfo({
     required this.name,
@@ -27,7 +18,6 @@ class ZipEntryInfo {
 
   final String name;
 
-  /// 0 = stored (sem compressão). 8 = deflate (não suportado aqui).
   final int method;
   final int compressedSize;
   final int localHeaderOffset;
@@ -48,7 +38,6 @@ class ZipStoredReader {
   static FormatException _invalid(String detail) =>
       FormatException('Arquivo ZIP inválido: $detail');
 
-  /// Lista as entradas do ZIP lendo só o diretório central.
   Future<List<ZipEntryInfo>> entries() async {
     if (_entries != null) return _entries!;
     final raf = await file.open();
@@ -181,9 +170,8 @@ class ZipStoredReader {
     }
   }
 
-  /// Nome da entrada: geradores modernos gravam UTF-8 (acentos!);
-  /// ZIPs antigos podem vir em Latin-1/CP437. Tenta UTF-8 e cai para
-  /// Latin-1 sem quebrar — "Música.mp3" não pode virar lixo na tela.
+  /// Nome da entrada: tenta UTF-8 e cai para Latin-1 (ZIPs antigos),
+  /// para acentos não virarem lixo na tela.
   static String _decodeName(List<int> bytes) {
     try {
       return utf8.decode(bytes);
@@ -192,9 +180,7 @@ class ZipStoredReader {
     }
   }
 
-  /// Copia os bytes de uma entrada stored para [destination],
-  /// em blocos, sem carregar a música inteira na memória de uma vez
-  /// além do bloco de leitura.
+  /// Copia a entrada para [destination] em blocos.
   Future<File> extractEntry(ZipEntryInfo entry, File destination) async {
     if (entry.method != 0) {
       throw FormatException(

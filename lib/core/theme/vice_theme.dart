@@ -1,14 +1,9 @@
-// material_ui so existe no Flutter novo (3.47+); manter
-// material.dart p/ compatibilidade com Flutter >= 3.27.
+// material.dart (não material_ui) p/ compatibilidade com Flutter >= 3.27.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
-/// Tema Vice City: pôr do sol rosa/roxo/laranja, neon, fundo escuro.
-///
-/// Fonte: usa a fonte do sistema com peso/condensação nos títulos para
-/// não embutir fonte com licença duvidosa. Para a fonte "vibe GTA"
-/// de verdade, coloque um .ttf livre em assets/fonts/, declare no
-/// pubspec e troque [displayFontFamily]. Ver README.
+/// Tema Vice City. Fonte do sistema nos títulos para não embutir
+/// fonte de licença duvidosa; troca via [displayFontFamily] (README).
 abstract final class ViceColors {
   static const sunsetPink = Color(0xFFFF2E88);
   static const sunsetPurple = Color(0xFF7B2FF7);

@@ -1,31 +1,16 @@
 import 'dart:ui' show Size;
 
-/// Layouts da tela principal conforme o espaço disponível.
-///
-/// O app roda em três cenários, e cada um merece uma arrumação própria
-/// (não é só encolher a mesma tela):
-///
-/// - [portraitPhone]: celular em pé (vertical). Estação selecionada
-///   grande no centro, fileira rolável com cartão largo, nome/música e
-///   controles empilhados embaixo, alvos grandes para o polegar.
-/// - [landscapePhone]: celular deitado (horizontal). Meio-termo:
-///   fileira de estações de um lado, tocando agora + controles do outro,
-///   aproveitando a largura sem apertar a altura curta.
-/// - [wide]: multimídia do carro / tablet / tela larga em paisagem.
-///   O layout original: fileira em destaque com vizinhas visíveis,
-///   controles bem grandes para usar dirigindo.
+/// Layouts da tela principal por espaço disponível: celular em pé,
+/// celular deitado e tela larga (multimídia/tablet). Cada um tem
+/// arrumação própria, não é só a mesma tela encolhida.
 enum RadioLayoutKind { portraitPhone, landscapePhone, wide }
 
-/// Largura mínima (dp) para tratar uma paisagem como tela larga
-/// (multimídia/tablet) em vez de celular deitado.
-///
-/// Celular deitado fica tipicamente entre 640–915 dp de largura;
-/// multimídia de carro e tablet em paisagem passam de 900 dp.
+/// Corte (dp) entre celular deitado (640–915) e tela larga
+/// (multimídia/tablet, >900).
 const double kWideLayoutMinWidth = 900;
 
-/// Decide o layout pelo tamanho disponível (não pelo aparelho):
-/// girar o celular troca o layout na hora, e uma janela redimensionada
-/// também. Função pura, testável sem widget.
+/// Decide pelo tamanho disponível, não pelo aparelho: girar o celular
+/// ou redimensionar a janela troca o layout na hora.
 RadioLayoutKind radioLayoutForSize(Size size) {
   final isPortrait = size.height >= size.width;
   if (isPortrait) return RadioLayoutKind.portraitPhone;
@@ -33,13 +18,8 @@ RadioLayoutKind radioLayoutForSize(Size size) {
   return RadioLayoutKind.landscapePhone;
 }
 
-/// Fração da largura que cada cartão ocupa na fileira de estações.
-///
-/// - Vertical: cartão bem largo (selecionada domina, vizinhas só
-///   espiando nas bordas para indicar que dá para arrastar).
-/// - Celular deitado: cartão médio, uma vizinha de cada lado.
-/// - Multimídia: cartão estreito, várias estações visíveis de uma vez,
-///   igual à roda de rádios do jogo.
+/// Fração da largura por cartão na fileira: largo no vertical
+/// (vizinhas só espiando), estreito na tela larga (várias visíveis).
 double stationViewportFraction(RadioLayoutKind kind) => switch (kind) {
       RadioLayoutKind.portraitPhone => 0.74,
       RadioLayoutKind.landscapePhone => 0.46,

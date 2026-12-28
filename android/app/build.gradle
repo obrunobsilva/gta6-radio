@@ -28,9 +28,8 @@ android {
 
     buildTypes {
         release {
-            // Assinatura de debug por enquanto: instalação direta na
-            // multimídia, sem Play Store. Trocar por keystore própria
-            // se um dia for distribuir.
+            // Debug signing: instalação direta, sem Play Store.
+            // Trocar por keystore própria se for distribuir.
             signingConfig = signingConfigs.debug
             minifyEnabled = false
         }

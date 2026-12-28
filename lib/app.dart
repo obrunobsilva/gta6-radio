@@ -1,5 +1,4 @@
-// material_ui so existe no Flutter novo (3.47+); manter
-// material.dart p/ compatibilidade com Flutter >= 3.27.
+// material.dart (não material_ui) p/ compatibilidade com Flutter >= 3.27.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
@@ -14,9 +13,8 @@ class Gta6RadioApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Sem trava de orientação: na multimídia fica em paisagem larga,
-    // no celular gira junto com o aparelho (vertical ou horizontal)
-    // e o layout se adapta ao espaço. Ver core/layout/.
+    // Sem trava de orientação: o layout se adapta ao espaço
+    // (multimídia em paisagem; celular girando com o aparelho).
     return MaterialApp(
       title: 'GTA 6 Rádio',
       debugShowCheckedModeBanner: false,

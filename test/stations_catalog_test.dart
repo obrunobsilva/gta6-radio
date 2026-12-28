@@ -37,7 +37,7 @@ void main() {
     test('stationById encontra e retorna null para desconhecida', () {
       expect(stationById('flash-fm')?.name, 'Flash FM');
       expect(stationById('nao-existe'), isNull);
-      // Talk removidas a pedido do Bruno: id salvo antigo não encontra nada.
+      // Id de estação removida não resolve no catálogo.
       expect(stationById('the-wipe'), isNull);
       expect(stationById('wktt'), isNull);
     });

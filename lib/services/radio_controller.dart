@@ -16,9 +16,8 @@ import 'equalizer_service.dart';
 import 'radio_audio_handler.dart';
 import 'tuning_noise.dart';
 
-/// Onde uma estação estava quando você saiu dela.
-/// A estação "continua tocando" sem você: ao voltar, a posição
-/// avança pelo tempo que passou.
+/// Onde a estação estava ao sair dela: ela "continua tocando" e a
+/// posição avança pelo tempo fora.
 class _StationMemory {
   _StationMemory({
     required this.track,
@@ -33,11 +32,8 @@ class _StationMemory {
   final Duration? duration;
 }
 
-/// Cérebro da rádio: sintonia, loop embaralhado, ponto aleatório,
-/// memória por estação e persistência. A tela só mostra e aperta botão.
-///
-/// Identidade do app (sem opção de desligar): aleatório sempre,
-/// entrar no meio da música sempre. Você não escolhe música nem ponto.
+/// Sintonia, loop embaralhado, ponto aleatório e memória por estação.
+/// Aleatório e entrar no meio da música são fixos, sem opção de desligar.
 class RadioController extends ChangeNotifier {
   RadioController({required this.handler, required this.equalizer})
       : player = handler.player;
@@ -64,14 +60,12 @@ class RadioController extends ChangeNotifier {
   StreamSubscription<ProcessingState>? _stateSub;
   StreamSubscription<bool>? _playingSub;
 
-  /// Token de geração: cada sintonia/play novo invalida carregamentos
-  /// anteriores ainda em andamento. Sem isso, trocar de estação rápido
-  /// fazia a música antiga terminar de carregar depois e "roubar" a tela.
+  /// Invalida carregamentos anteriores: sem isso, trocar de estação
+  /// rápido fazia a música antiga carregar depois e "roubar" a tela.
   int _generation = 0;
 
-  /// Estações visíveis na fileira (catálogo menos as desligadas).
-  /// Nunca vazia: se tudo estiver desligado (persistência corrompida),
-  /// mostra o catálogo inteiro em vez de quebrar a tela.
+  /// Estações da fileira (catálogo menos desligadas). Nunca vazia:
+  /// persistência corrompida cai para o catálogo inteiro.
   List<Station> get visibleStations {
     final visible = kStations
         .where((s) => !settings.disabledStationIds.contains(s.id))
@@ -92,8 +86,7 @@ class RadioController extends ChangeNotifier {
     _playingSub = player.playingStream.listen((_) => notifyListeners());
     _stateSub = player.processingStateStream.listen((state) {
       if (state == ProcessingState.completed) {
-        // Música acabou: a rádio segue para a próxima do loop,
-        // do começo, como rádio de verdade.
+        // Fim da música: próxima do loop, do começo.
         unawaited(_advance(fromStart: true));
       }
     });
@@ -103,8 +96,7 @@ class RadioController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// (Re)varre o pacote de músicas. [autoTune] sintoniza a última
-  /// estação (ou a primeira com músicas) ao abrir o app.
+  /// (Re)varre o pacote; [autoTune] sintoniza ao abrir o app.
   Future<void> rescan({bool autoTune = false}) async {
     errorMessage = null;
     library = MusicLibrary(
@@ -124,7 +116,6 @@ class RadioController extends ChangeNotifier {
       final wanted = settings.rememberLastStation
           ? stationById(settings.lastStationId ?? '')
           : null;
-      // A última estação só vale se ela ainda estiver na fileira.
       final wantedVisible = wanted != null &&
           visibleStations.any((s) => s.id == wanted.id) &&
           trackCountOf(wanted.id) > 0;
@@ -161,8 +152,8 @@ class RadioController extends ChangeNotifier {
     );
   }
 
-  /// Sintoniza uma estação: entra no meio de uma música, em ponto
-  /// aleatório — ou continua de onde ela "estava tocando" sem você.
+  /// Sintoniza: entra em ponto aleatório ou continua de onde a
+  /// estação "estava tocando".
   Future<void> tune(Station station, {bool playNoise = true}) async {
     if (currentStation?.id == station.id && currentTrack != null) return;
     _rememberCurrent();
@@ -186,23 +177,19 @@ class RadioController extends ChangeNotifier {
         await _playTrack(memory.track, startAt: advanced);
         return;
       }
-      // Passou do fim enquanto você estava fora: próxima do loop,
-      // entrando no meio, como sintonia nova.
+      // Passou do fim fora dela: próxima do loop, em ponto aleatório.
     }
     await _advance(fromStart: false);
   }
 
-  /// Próxima música do loop embaralhado da estação atual.
-  /// Botão "próxima" entra no meio também? Não: pular é ação sua,
-  /// então a próxima começa do começo, como apertar next no carro.
+  /// Próxima do loop, do começo (pular é ação do usuário; ponto
+  /// aleatório é só na sintonia).
   Future<void> next() => _advance(fromStart: true);
 
-  /// Volta para a música anterior do histórico (do começo).
-  /// Histórico de outra estação não entra: "anterior" é da estação atual.
+  /// Anterior do histórico da estação atual, do começo.
   Future<void> previous() async {
     final station = currentStation;
     if (station == null) return;
-    // Remove a atual e qualquer entrada de outra estação no topo.
     while (_history.isNotEmpty &&
         (_history.last == currentTrack ||
             _history.last.stationId != station.id)) {
@@ -258,9 +245,8 @@ class RadioController extends ChangeNotifier {
       );
       errorMessage = null;
       notifyListeners();
-      // NÃO aguardar play(): no just_audio esse Future só completa
-      // quando a música pausa/termina. Aguardar aqui travava a troca
-      // de estação e o botão próxima durante a música inteira.
+      // Não aguardar play(): no just_audio o Future só completa ao
+      // pausar/terminar; aguardar travaria troca de estação e próxima.
       unawaited(player.play());
     } catch (e) {
       if (stale()) return;
@@ -290,9 +276,8 @@ class RadioController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Aplica novas configurações. [persist] false é para sliders em
-  /// movimento: aplica ao vivo (volume/EQ) sem gravar no disco a cada
-  /// tick — quem chama persiste no onChangeEnd.
+  /// Aplica configurações. [persist] false (slider em movimento)
+  /// aplica ao vivo sem gravar a cada tick.
   Future<void> updateSettings(
     AppSettings next, {
     bool rescanLibrary = false,
@@ -308,9 +293,8 @@ class RadioController extends ChangeNotifier {
     if (rescanLibrary || sourceChanged) {
       await rescan();
       if (errorMessage != null) return;
-      // Pacote novo: a música atual veio do pacote antigo. Re-sintoniza
-      // a estação atual (se ainda visível e com músicas) ou cai para a
-      // primeira visível com músicas.
+      // Pacote trocou: re-sintoniza a estação atual ou a primeira
+      // visível com músicas.
       final current = currentStation;
       final keepCurrent = current != null &&
           visibleStations.any((s) => s.id == current.id) &&

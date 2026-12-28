@@ -7,10 +7,8 @@ import 'package:just_audio/just_audio.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
-/// Chiado curto de sintonia ao trocar de estação (opcional, settings).
-///
-/// O som é sintetizado em código (ruído branco com envelope) e gravado
-/// uma única vez no cache — nenhum arquivo de áudio vai no APK.
+/// Chiado de sintonia sintetizado em código e cacheado (nenhum
+/// arquivo de áudio no APK).
 class TuningNoise {
   final AudioPlayer _player = AudioPlayer();
   String? _filePath;

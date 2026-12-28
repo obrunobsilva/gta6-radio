@@ -1,11 +1,7 @@
-/// De onde as músicas são lidas.
 enum MusicSourceType { folder, zipFile }
 
-/// Configurações persistidas do app.
-///
-/// Repare no que NÃO está aqui, de propósito: aleatório e "começar no meio
-/// da música" não são opções. São a identidade do app — rádio de verdade
-/// não deixa você escolher a música nem o ponto.
+/// Configurações persistidas. Aleatório e começar no meio da música
+/// não são opções: são a identidade do app, sem desligar.
 class AppSettings {
   const AppSettings({
     this.sourceType = MusicSourceType.zipFile,
@@ -21,26 +17,20 @@ class AppSettings {
 
   final MusicSourceType sourceType;
 
-  /// Caminho da pasta ou do arquivo ZIP do pacote de músicas.
   final String sourcePath;
 
-  /// Estações desligadas da fileira (settings > Estações).
   final Set<String> disabledStationIds;
 
   final double volume;
 
-  /// Chiado curto de sintonia ao trocar de estação.
   final bool tuningNoise;
 
-  /// Abrir já na última estação ouvida.
   final bool rememberLastStation;
 
   final String? lastStationId;
 
-  /// Preset do equalizador ("Carro", "Graves fortes", "Voz clara", "Manual").
   final String eqPreset;
 
-  /// Ganhos (dB) das 5 faixas do equalizador: graves..agudos.
   final List<double> eqGainsDb;
 
   AppSettings copyWith({
@@ -68,7 +58,6 @@ class AppSettings {
   }
 }
 
-/// Presets do equalizador (5 faixas, em dB).
 const Map<String, List<double>> kEqPresets = {
   'Carro': [3, 1, 0, 1, 2],
   'Graves fortes': [6, 3, 0, -1, 1],

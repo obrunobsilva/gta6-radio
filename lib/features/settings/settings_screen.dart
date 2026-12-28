@@ -1,6 +1,5 @@
 import 'package:file_picker/file_picker.dart';
-// material_ui so existe no Flutter novo (3.47+); manter
-// material.dart p/ compatibilidade com Flutter >= 3.27.
+// material.dart (não material_ui) p/ compatibilidade com Flutter >= 3.27.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -12,16 +11,9 @@ import '../../domain/models/station.dart';
 import '../../services/radio_controller.dart';
 import '../radio/widgets/vice_background.dart';
 
-/// Configurações — tudo dentro do app, alvos grandes.
-///
-/// Responsivo: no celular é uma lista vertical de largura total;
-/// na multimídia/tela larga o conteúdo fica centrado com largura
-/// máxima (não estica de ponta a ponta) e as estações vão em
-/// duas colunas.
-///
-/// Botão voltar físico da multimídia aqui retorna para a rádio
-/// (pop normal). Aleatório e começar no meio da música NÃO estão
-/// aqui: são a identidade do app, não configuração.
+/// Configurações, responsivas (lista no celular; largura máxima e
+/// estações em duas colunas na tela larga). Aleatório e começar no
+/// meio da música não são configuração: são a identidade do app.
 class SettingsScreen extends StatefulWidget {
   const SettingsScreen({super.key, required this.controller});
 
@@ -50,14 +42,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _pickSource() async {
-    // Pacote mora fora da pasta do app: sem acesso aos arquivos o
-    // Android nega a leitura do caminho. Pede antes de escolher;
-    // se negar, o seletor ainda abre (e o erro aparece na tela).
+    // Pacote fora da pasta do app exige acesso aos arquivos; pede
+    // antes de escolher (negado, o seletor ainda abre).
     try {
       await Permission.manageExternalStorage.request();
       await Permission.audio.request();
     } catch (_) {
-      // Aparelho sem essas permissões: segue para o seletor.
     }
     String? picked;
     if (settings.sourceType == MusicSourceType.folder) {
@@ -214,8 +204,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             selected: {settings.sourceType},
             onSelectionChanged: (selection) async {
               if (selection.first == settings.sourceType) return;
-              // Caminho antigo não serve para o outro tipo (ZIP x pasta):
-              // limpa para não varrer o lugar errado e mostrar erro confuso.
+              // Caminho do outro tipo (ZIP x pasta) não serve: limpa.
               _pathController.clear();
               await controller.updateSettings(
                 settings.copyWith(
@@ -257,7 +246,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
             ),
           );
-          // Celular estreito: campo e botão empilhados, botão largo.
           if (constraints.maxWidth < 520) {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -330,11 +318,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return _card([
       LayoutBuilder(
         builder: (context, constraints) {
-          // Multimídia/tela larga: duas colunas, menos rolagem.
-          // Celular: lista vertical de uma coluna.
           if (constraints.maxWidth >= 720) {
-            // Altura do tile acompanha a fonte do sistema: fonte grande
-            // não pode cortar título/subtítulo.
+            // Altura do tile acompanha a fonte do sistema.
             final textScale = MediaQuery.textScalerOf(context).scale(1);
             return GridView.count(
               crossAxisCount: 2,

@@ -1,12 +1,10 @@
-// material_ui so existe no Flutter novo (3.47+); manter
-// material.dart p/ compatibilidade com Flutter >= 3.27.
+// material.dart (não material_ui) p/ compatibilidade com Flutter >= 3.27.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../../../domain/models/station.dart';
 
-/// Cartão de uma estação na fileira: logo real se houver, senão
-/// placeholder temático (nome estilizado + cores próprias).
+/// Cartão da estação: logo real ou placeholder temático.
 class StationCard extends StatelessWidget {
   const StationCard({
     super.key,
@@ -68,13 +66,11 @@ class StationCard extends StatelessWidget {
   }
 
   Widget _placeholder() {
-    // Fonte acompanha a largura do cartão: grande no celular em pé e
-    // na multimídia, menor no celular deitado (cartão mais estreito).
+    // Fonte acompanha a largura do cartão.
     return LayoutBuilder(
       builder: (context, constraints) {
         final nameSize = (constraints.maxWidth * 0.13).clamp(17.0, 32.0);
-        // FittedBox: cartão baixo (celular deitado, banner de erro,
-        // fonte grande) encolhe o conteúdo em vez de estourar a altura.
+        // Conteúdo encolhe em cartão baixo, sem estourar a altura.
         return Padding(
           padding: const EdgeInsets.all(14),
           child: FittedBox(

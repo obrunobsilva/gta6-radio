@@ -1,9 +1,7 @@
 import 'dart:ui';
 
-/// Uma estação de rádio do catálogo.
-///
-/// [id] é também o nome da pasta da estação dentro do pacote de músicas
-/// (pasta solta ou dentro do ZIP). Ex.: `flash-fm/`.
+/// Estação do catálogo. [id] é o nome da pasta dela no pacote
+/// de músicas (ex.: `flash-fm/`).
 class Station {
   const Station({
     required this.id,
@@ -16,25 +14,19 @@ class Station {
     this.isSecret = false,
   });
 
-  /// Slug estável = nome da pasta no pacote de músicas.
   final String id;
 
-  /// Nome exibido na tela. Ex.: "Flash FM".
   final String name;
 
-  /// Gênero exibido embaixo do nome. Ex.: "Pop".
   final String genre;
 
-  /// Frase curta temática (placeholder até ter logo/arte oficial).
   final String tagline;
 
-  /// Cores próprias da estação (placeholder temático e brilho na tela).
   final Color colorA;
   final Color colorB;
 
-  /// Logo real opcional em `assets/stations/`. Null = placeholder desenhado.
+  /// Logo em `assets/stations/`; null = placeholder desenhado.
   final String? logoAsset;
 
-  /// Estação secreta/desbloqueável no jogo. Aqui já vem liberada.
   final bool isSecret;
 }

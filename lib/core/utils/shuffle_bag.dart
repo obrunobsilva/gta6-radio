@@ -1,10 +1,7 @@
 import 'dart:math';
 
-/// Saco embaralhado: sorteia todos os itens sem repetir, depois
-/// reembaralha e continua — nunca repetindo o último item sorteado
-/// como primeiro do próximo ciclo (se houver mais de um item).
-///
-/// É o coração do "loop infinito embaralhado" de cada estação.
+/// Saco embaralhado: sorteia todos sem repetir e reembaralha,
+/// sem repetir o último do ciclo como primeiro do próximo.
 class ShuffleBag<T> {
   ShuffleBag(List<T> items, {Random? random})
       : _items = List<T>.of(items),
@@ -25,7 +22,6 @@ class ShuffleBag<T> {
       ..clear()
       ..addAll(_items)
       ..shuffle(_random);
-    // Evita repetir a mesma música em seguida na virada do ciclo.
     if (_bag.length > 1 && _bag.first == _lastDrawn) {
       final swapWith = 1 + _random.nextInt(_bag.length - 1);
       final tmp = _bag[0];

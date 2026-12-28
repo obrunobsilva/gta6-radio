@@ -7,7 +7,6 @@ import '../domain/models/app_settings.dart';
 import '../domain/models/track_ref.dart';
 import 'zip_stored_reader.dart';
 
-/// Extensões de áudio aceitas no pacote de músicas.
 const Set<String> kAudioExtensions = {
   '.mp3',
   '.m4a',
@@ -20,13 +19,9 @@ const Set<String> kAudioExtensions = {
 bool _isAudio(String name) =>
     kAudioExtensions.contains(p.extension(name).toLowerCase());
 
-/// Biblioteca de músicas locais: varre a pasta ou o ZIP e organiza
-/// por estação (subpasta = id da estação).
-///
-/// Estrutura esperada (pasta ou dentro do ZIP):
-///   flash-fm/Artista - Musica.mp3
-///   emotion-98-3/...
-/// Arquivos fora de pasta de estação conhecida são ignorados.
+/// Biblioteca local: varre pasta ou ZIP e organiza por estação
+/// (subpasta = id da estação, ex.: `flash-fm/Artista - Musica.mp3`).
+/// Arquivos fora de estação conhecida são ignorados.
 class MusicLibrary {
   MusicLibrary({required this.settings, required Set<String> stationIds})
       : _stationIds = stationIds;
@@ -37,7 +32,6 @@ class MusicLibrary {
   ZipStoredReader? _zipReader;
   final Map<String, ZipEntryInfo> _zipEntriesByName = {};
 
-  /// stationId -> músicas encontradas.
   final Map<String, List<TrackRef>> tracksByStation = {};
 
   int get totalTracks =>
@@ -46,8 +40,8 @@ class MusicLibrary {
   List<TrackRef> tracksOf(String stationId) =>
       tracksByStation[stationId] ?? const [];
 
-  /// Varre a fonte configurada. Lança [FormatException]/[FileSystemException]
-  /// com mensagem amigável se o caminho estiver errado.
+  /// Varre a fonte configurada; caminho inválido lança exceção com
+  /// mensagem exibível ao usuário.
   Future<void> scan() async {
     tracksByStation.clear();
     _zipEntriesByName.clear();
@@ -108,9 +102,8 @@ class MusicLibrary {
     _sortAll();
   }
 
-  /// Primeiro segmento do caminho, se for uma estação conhecida.
-  /// Aceita também um nível extra de pasta raiz (ex.: `radios/flash-fm/...`)
-  /// e não diferencia maiúsculas (`Flash-FM/` conta como `flash-fm`).
+  /// Estação do caminho, se conhecida. Aceita um nível extra de raiz
+  /// (`radios/flash-fm/...`) e ignora maiúsculas (`Flash-FM/`).
   String? _stationIdOf(String relativePath) {
     final parts = relativePath
         .replaceAll('\\', '/')
@@ -135,12 +128,9 @@ class MusicLibrary {
 
   int _extractCounter = 0;
 
-  /// Caminho de arquivo tocável para a música.
-  ///
-  /// Pasta: o próprio arquivo. ZIP: extrai só aquela música para o
-  /// cache do app, num arquivo ÚNICO por extração — reusar o mesmo
-  /// nome sobrescrevia o arquivo que o player ainda estava lendo ao
-  /// trocar de estação rápido. Arquivos antigos são limpos aqui.
+  /// Arquivo tocável da música. No ZIP, extrai só ela para o cache,
+  /// em arquivo único por extração: reusar o nome sobrescreveria o
+  /// arquivo ainda em leitura ao trocar de estação rápido.
   Future<String> playablePath(TrackRef track) async {
     if (track.source == TrackSource.file) return track.location;
     final entry = _zipEntriesByName[track.location];
@@ -158,8 +148,7 @@ class MusicLibrary {
   }
 
   void _cleanOldExtracts(Directory cacheDir, {required String keep}) {
-    // Best-effort: o player pode ainda ter o anterior aberto; se a
-    // exclusão falhar, a próxima extração tenta de novo.
+    // Best-effort: o player pode ainda ter o anterior aberto.
     cacheDir.list().listen(
       (entity) {
         if (entity is File &&

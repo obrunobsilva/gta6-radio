@@ -2,22 +2,12 @@ import 'dart:ui';
 
 import '../domain/models/station.dart';
 
-/// Catálogo de estações — TODAS as rádios, o mais autêntico possível.
+/// Catálogo de estações (24, todas de música; 2 secretas).
 ///
-/// Lista montada em 28/12/2026 a partir das estações citadas pelo Bruno
-/// (vídeo de referência) + listas públicas pós-lançamento baseadas nos
-/// créditos do jogo (24 estações, todas de música — incluindo Worldwide
-/// FM, Symphony FM e os DJ mixes DJ Stevie J e Bodega the DJ, adicionados
-/// a pedido do Bruno; 2 são secretas. As talk The Wipe e WKTT foram
-/// removidas a pedido dele em 28/12/2026). Se aparecer estação nova, é
-/// só adicionar
-/// uma entrada aqui: o [Station.id] vira o nome da pasta no pacote de
-/// músicas e o resto do app se adapta sozinho.
-///
-/// Logos: por enquanto placeholders temáticos desenhados no app
-/// (nome estilizado + cores próprias). Para usar o logo real, coloque o
-/// PNG em `assets/stations/<id>.png` e preencha [Station.logoAsset].
-/// Ver `assets/stations/README.md`.
+/// Estação nova = uma entrada aqui: [Station.id] é o nome da pasta no
+/// pacote de músicas e o resto do app se adapta. Logos são placeholders
+/// temáticos; logo real em `assets/stations/<id>.png` via
+/// [Station.logoAsset] (ver `assets/stations/README.md`).
 const List<Station> kStations = [
   Station(
     id: 'flash-fm',

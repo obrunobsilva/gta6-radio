@@ -3,7 +3,6 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../domain/models/app_settings.dart';
 import 'stations_catalog.dart';
 
-/// Persistência das configurações (shared_preferences).
 class SettingsRepository {
   static const _kSourceType = 'source_type';
   static const _kSourcePath = 'source_path';
@@ -23,8 +22,7 @@ class SettingsRepository {
           ? MusicSourceType.folder
           : MusicSourceType.zipFile,
       sourcePath: prefs.getString(_kSourcePath) ?? '',
-      // Sanea ids de estações que saíram do catálogo (ex.: talk removidas):
-      // id velho não pode travar a fileira nem a tela de configurações.
+      // Id de estação fora do catálogo não pode travar fileira/settings.
       disabledStationIds: (prefs.getStringList(_kDisabled) ?? const [])
           .where((id) => stationById(id) != null)
           .toSet(),
@@ -32,8 +30,8 @@ class SettingsRepository {
       volume: (prefs.getDouble(_kVolume) ?? 1.0).clamp(0.0, 1.0),
       tuningNoise: prefs.getBool(_kNoise) ?? true,
       rememberLastStation: prefs.getBool(_kRemember) ?? true,
-      // Última estação removida do catálogo vira null: o controller
-      // sintoniza a primeira visível com músicas.
+      // Última estação fora do catálogo vira null (controller sintoniza
+      // a primeira visível com músicas).
       lastStationId: stationById(prefs.getString(_kLastStation) ?? '')?.id,
       eqPreset: prefs.getString(_kEqPreset) ?? 'Carro',
       eqGainsDb: gains == null || gains.length != 5

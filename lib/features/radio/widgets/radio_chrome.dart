@@ -1,5 +1,4 @@
-// material_ui so existe no Flutter novo (3.47+); manter
-// material.dart p/ compatibilidade com Flutter >= 3.27.
+// material.dart (não material_ui) p/ compatibilidade com Flutter >= 3.27.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
@@ -9,13 +8,9 @@ import '../../../services/radio_controller.dart';
 import '../../settings/settings_screen.dart';
 import 'station_card.dart';
 
-/// Peças compartilhadas pelos três layouts da tela principal
-/// (celular em pé, celular deitado e multimídia).
-///
-/// A lógica é uma só — sintonia, play/pause, anterior/próxima moram no
-/// [RadioController]; aqui só muda tamanho/posição conforme o layout.
+/// Peças compartilhadas pelos layouts. Lógica no [RadioController];
+/// aqui só tamanho/posição.
 
-/// Topo: título, total de músicas e engrenagem de configurações.
 class RadioHeader extends StatelessWidget {
   const RadioHeader({
     super.key,
@@ -25,7 +20,6 @@ class RadioHeader extends StatelessWidget {
 
   final RadioController controller;
 
-  /// Versão menor para celular (principalmente deitado, altura curta).
   final bool compact;
 
   @override
@@ -40,8 +34,7 @@ class RadioHeader extends StatelessWidget {
       ),
       child: Row(
         children: [
-          // Flexible+FittedBox: título encolhe em tela estreita/fonte
-          // grande em vez de empurrar a engrenagem para fora.
+          // Título encolhe em tela estreita em vez de empurrar a engrenagem.
           Flexible(
             child: FittedBox(
               fit: BoxFit.scaleDown,
@@ -91,7 +84,6 @@ class RadioHeader extends StatelessWidget {
   }
 }
 
-/// Aviso de erro do pacote de músicas (some quando está tudo certo).
 class RadioErrorBanner extends StatelessWidget {
   const RadioErrorBanner({super.key, required this.controller});
 
@@ -128,8 +120,7 @@ class RadioErrorBanner extends StatelessWidget {
   }
 }
 
-/// Fileira horizontal arrastável de estações. Arrastar = sintonizar
-/// (entra no meio da música); tocar numa vizinha rola até ela.
+/// Fileira de estações: arrastar sintoniza; tocar na vizinha rola até ela.
 class StationCarousel extends StatelessWidget {
   const StationCarousel({
     super.key,
@@ -167,7 +158,6 @@ class StationCarousel extends StatelessWidget {
   }
 }
 
-/// Nome da estação + música tocando.
 class NowPlaying extends StatelessWidget {
   const NowPlaying({
     super.key,
@@ -228,7 +218,6 @@ class NowPlaying extends StatelessWidget {
   }
 }
 
-/// Anterior / play-pause / próxima, grandes em qualquer layout.
 class PlaybackControls extends StatelessWidget {
   const PlaybackControls({
     super.key,
@@ -247,8 +236,7 @@ class PlaybackControls extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // FittedBox: em tela muito estreita os botões encolhem juntos
-    // em vez de estourar a largura (overflow amarelo/preto).
+    // Botões encolhem juntos em tela estreita, sem overflow.
     return FittedBox(
       fit: BoxFit.scaleDown,
       child: Row(
