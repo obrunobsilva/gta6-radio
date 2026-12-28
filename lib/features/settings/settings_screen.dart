@@ -357,8 +357,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       _sourceCard(),
                       _section('Estações na fileira'),
                       _stationsCard(),
-                      _section('Som'),
-                      _soundCard(),
                       _section('Equalizador'),
                       _equalizerCard(),
                     ],
@@ -671,25 +669,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
               for (final station in kStations) _stationTile(station),
             ],
           );
-        },
-      ),
-    ]);
-  }
-
-  Widget _soundCard() {
-    return _card([
-      SwitchListTile(
-        contentPadding: EdgeInsets.zero,
-        title: const Text(
-          'Chiado de sintonia ao trocar de estação',
-          style: TextStyle(fontFamily: _Neutral.font, fontSize: 19),
-        ),
-        value: settings.tuningNoise,
-        onChanged: (value) async {
-          await controller.updateSettings(
-            settings.copyWith(tuningNoise: value),
-          );
-          if (mounted) setState(() {});
         },
       ),
     ]);
