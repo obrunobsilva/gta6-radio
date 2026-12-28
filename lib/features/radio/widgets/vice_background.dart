@@ -36,11 +36,21 @@ class ViceBackground extends StatelessWidget {
             ),
           ),
         ),
-        CustomPaint(painter: _SkylinePainter()),
-        // Desfoque + véu para o conteúdo ficar legível dirigindo.
-        BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
-          child: const ColoredBox(color: Color(0x5512071F)),
+        // RepaintBoundary: o fundo é estático; sem isso o blur era
+        // recalculado a cada frame da animação dos cartões, pesando
+        // justamente na multimídia (GPU fraca).
+        RepaintBoundary(
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              CustomPaint(painter: _SkylinePainter()),
+              // Desfoque + véu para o conteúdo ficar legível dirigindo.
+              BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
+                child: const ColoredBox(color: Color(0x5512071F)),
+              ),
+            ],
+          ),
         ),
         child,
       ],

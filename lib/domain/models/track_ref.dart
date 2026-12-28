@@ -38,7 +38,7 @@ class TrackRef {
 
 /// "01 - Artista - Musica.mp3" -> "Artista - Musica"
 String prettyTrackTitle(String fileName) {
-  var name = fileName.split('/').last;
+  var name = fileName.replaceAll('\\', '/').split('/').last;
   final dot = name.lastIndexOf('.');
   if (dot > 0) name = name.substring(0, dot);
   name = name.replaceAll('_', ' ').trim();

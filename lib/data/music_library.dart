@@ -109,7 +109,8 @@ class MusicLibrary {
   }
 
   /// Primeiro segmento do caminho, se for uma estação conhecida.
-  /// Aceita também um nível extra de pasta raiz (ex.: `radios/flash-fm/...`).
+  /// Aceita também um nível extra de pasta raiz (ex.: `radios/flash-fm/...`)
+  /// e não diferencia maiúsculas (`Flash-FM/` conta como `flash-fm`).
   String? _stationIdOf(String relativePath) {
     final parts = relativePath
         .replaceAll('\\', '/')
@@ -117,8 +118,12 @@ class MusicLibrary {
         .where((part) => part.isNotEmpty && part != '.')
         .toList();
     if (parts.length < 2) return null;
-    if (_stationIds.contains(parts[0])) return parts[0];
-    if (parts.length >= 3 && _stationIds.contains(parts[1])) return parts[1];
+    final first = parts[0].toLowerCase();
+    if (_stationIds.contains(first)) return first;
+    if (parts.length >= 3) {
+      final second = parts[1].toLowerCase();
+      if (_stationIds.contains(second)) return second;
+    }
     return null;
   }
 
@@ -128,10 +133,14 @@ class MusicLibrary {
     }
   }
 
+  int _extractCounter = 0;
+
   /// Caminho de arquivo tocável para a música.
   ///
   /// Pasta: o próprio arquivo. ZIP: extrai só aquela música para o
-  /// cache do app (um arquivo por vez, sobrescreve o anterior).
+  /// cache do app, num arquivo ÚNICO por extração — reusar o mesmo
+  /// nome sobrescrevia o arquivo que o player ainda estava lendo ao
+  /// trocar de estação rápido. Arquivos antigos são limpos aqui.
   Future<String> playablePath(TrackRef track) async {
     if (track.source == TrackSource.file) return track.location;
     final entry = _zipEntriesByName[track.location];
@@ -139,9 +148,27 @@ class MusicLibrary {
       throw FormatException('Música não encontrada no ZIP: ${track.location}');
     }
     final cacheDir = await getTemporaryDirectory();
-    final ext = p.extension(track.location);
-    final destination = File(p.join(cacheDir.path, 'tocando_agora$ext'));
+    final ext = p.extension(track.location).toLowerCase();
+    final stamp = '${DateTime.now().microsecondsSinceEpoch}_${_extractCounter++}';
+    final destination =
+        File(p.join(cacheDir.path, 'tocando_$stamp$ext'));
     await _zipReader!.extractEntry(entry, destination);
+    _cleanOldExtracts(cacheDir, keep: destination.path);
     return destination.path;
+  }
+
+  void _cleanOldExtracts(Directory cacheDir, {required String keep}) {
+    // Best-effort: o player pode ainda ter o anterior aberto; se a
+    // exclusão falhar, a próxima extração tenta de novo.
+    cacheDir.list().listen(
+      (entity) {
+        if (entity is File &&
+            entity.path != keep &&
+            p.basename(entity.path).startsWith('tocando_')) {
+          entity.delete().ignore();
+        }
+      },
+      onError: (_) {},
+    );
   }
 }

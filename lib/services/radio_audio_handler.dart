@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:audio_service/audio_service.dart';
 import 'package:just_audio/just_audio.dart';
 
@@ -48,13 +50,15 @@ class RadioAudioHandler extends BaseAudioHandler {
 
   /// Atualiza o que aparece na notificação (estação + música).
   void showNowPlaying({
+    required String stationId,
     required String stationName,
     required String trackTitle,
     Duration? duration,
   }) {
     mediaItem.add(
       MediaItem(
-        id: trackTitle,
+        // Id único por estação+música (título sozinho repete entre estações).
+        id: '$stationId/$trackTitle',
         album: stationName,
         title: trackTitle,
         artist: stationName,
@@ -64,7 +68,11 @@ class RadioAudioHandler extends BaseAudioHandler {
   }
 
   @override
-  Future<void> play() => player.play();
+  Future<void> play() async {
+    // Não aguardar: o Future do play() do just_audio só completa
+    // quando a música pausa/termina, e o sistema espera retorno rápido.
+    unawaited(player.play());
+  }
 
   @override
   Future<void> pause() => player.pause();

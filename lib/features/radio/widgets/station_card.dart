@@ -70,11 +70,20 @@ class StationCard extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final nameSize = (constraints.maxWidth * 0.13).clamp(17.0, 32.0);
+        // FittedBox: cartão baixo (celular deitado, banner de erro,
+        // fonte grande) encolhe o conteúdo em vez de estourar a altura.
         return Padding(
           padding: const EdgeInsets.all(14),
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            child: SizedBox(
+              width: constraints.maxWidth > 28
+                  ? constraints.maxWidth - 28
+                  : constraints.maxWidth,
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                mainAxisSize: MainAxisSize.min,
+                children: [
               Icon(
                 Icons.radio,
                 color: Colors.white70,
@@ -108,14 +117,18 @@ class StationCard extends StatelessWidget {
                   fontSize: (nameSize * 0.52).clamp(11.0, 15.0),
                 ),
               ),
-              if (trackCount == 0) ...[
-                const SizedBox(height: 8),
-                const Text(
-                  'sem músicas',
-                  style: TextStyle(color: Colors.white54, fontSize: 12),
-                ),
-              ],
-            ],
+                  if (trackCount == 0) ...[
+                    const SizedBox(height: 8),
+                    const Text(
+                      'sem músicas',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(color: Colors.white54, fontSize: 12),
+                    ),
+                  ],
+                ],
+              ),
+            ),
           ),
         );
       },

@@ -1,5 +1,6 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 import '../../core/theme/vice_theme.dart';
 import '../../data/stations_catalog.dart';
@@ -46,6 +47,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _pickSource() async {
+    // Pacote mora fora da pasta do app: sem acesso aos arquivos o
+    // Android nega a leitura do caminho. Pede antes de escolher;
+    // se negar, o seletor ainda abre (e o erro aparece na tela).
+    try {
+      await Permission.manageExternalStorage.request();
+      await Permission.audio.request();
+    } catch (_) {
+      // Aparelho sem essas permissões: segue para o seletor.
+    }
     String? picked;
     if (settings.sourceType == MusicSourceType.folder) {
       picked = await FilePicker.platform.getDirectoryPath(
@@ -57,7 +67,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         type: FileType.custom,
         allowedExtensions: ['zip'],
       );
-      picked = result?.files.single.path;
+      final files = result?.files ?? const [];
+      picked = files.isEmpty ? null : files.first.path;
     }
     if (picked == null || picked.isEmpty) return;
     _pathController.text = picked;
@@ -119,13 +130,20 @@ class _SettingsScreenState extends State<SettingsScreen> {
           onPressed: () => Navigator.of(context).pop(),
         ),
         const SizedBox(width: 8),
-        const Text(
-          'CONFIGURAÇÕES',
-          style: TextStyle(
-            fontSize: 26,
-            fontWeight: FontWeight.w900,
-            fontStyle: FontStyle.italic,
-            letterSpacing: 1.2,
+        const Expanded(
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(
+              'CONFIGURAÇÕES',
+              maxLines: 1,
+              style: TextStyle(
+                fontSize: 26,
+                fontWeight: FontWeight.w900,
+                fontStyle: FontStyle.italic,
+                letterSpacing: 1.2,
+              ),
+            ),
           ),
         ),
       ],
@@ -165,25 +183,46 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget _sourceCard() {
     final total = controller.library?.totalTracks ?? 0;
     return _card([
-      SegmentedButton<MusicSourceType>(
-        segments: const [
-          ButtonSegment(
-            value: MusicSourceType.zipFile,
-            icon: Icon(Icons.folder_zip),
-            label: Text('Arquivo ZIP'),
-          ),
-          ButtonSegment(
-            value: MusicSourceType.folder,
-            icon: Icon(Icons.folder),
-            label: Text('Pasta'),
-          ),
-        ],
-        selected: {settings.sourceType},
-        onSelectionChanged: (selection) async {
-          await controller.updateSettings(
-            settings.copyWith(sourceType: selection.first),
+      LayoutBuilder(
+        builder: (context, constraints) {
+          // Tela estreita: sem ícone, só texto — senão o segmento estoura.
+          final showIcons = constraints.maxWidth >= 420;
+          return SegmentedButton<MusicSourceType>(
+            segments: [
+              ButtonSegment(
+                value: MusicSourceType.zipFile,
+                icon: showIcons ? const Icon(Icons.folder_zip) : null,
+                label: const Text(
+                  'Arquivo ZIP',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+              ButtonSegment(
+                value: MusicSourceType.folder,
+                icon: showIcons ? const Icon(Icons.folder) : null,
+                label: const Text(
+                  'Pasta',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+            ],
+            selected: {settings.sourceType},
+            onSelectionChanged: (selection) async {
+              if (selection.first == settings.sourceType) return;
+              // Caminho antigo não serve para o outro tipo (ZIP x pasta):
+              // limpa para não varrer o lugar errado e mostrar erro confuso.
+              _pathController.clear();
+              await controller.updateSettings(
+                settings.copyWith(
+                  sourceType: selection.first,
+                  sourcePath: '',
+                ),
+              );
+              if (mounted) setState(() {});
+            },
           );
-          if (mounted) setState(() {});
         },
       ),
       const SizedBox(height: 16),
@@ -255,9 +294,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Widget _stationTile(Station station) {
     return SwitchListTile(
       contentPadding: EdgeInsets.zero,
-      title: Text(station.name, style: const TextStyle(fontSize: 18)),
+      title: Text(
+        station.name,
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(fontSize: 18),
+      ),
       subtitle: Text(
         '${station.genre} • ${controller.trackCountOf(station.id)} músicas',
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
       ),
       value: !settings.disabledStationIds.contains(station.id),
       onChanged: (enabled) async {
@@ -284,11 +330,14 @@ class _SettingsScreenState extends State<SettingsScreen> {
           // Multimídia/tela larga: duas colunas, menos rolagem.
           // Celular: lista vertical de uma coluna.
           if (constraints.maxWidth >= 720) {
+            // Altura do tile acompanha a fonte do sistema: fonte grande
+            // não pode cortar título/subtítulo.
+            final textScale = MediaQuery.textScalerOf(context).scale(1);
             return GridView.count(
               crossAxisCount: 2,
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
-              mainAxisExtent: 76,
+              mainAxisExtent: 76 * textScale.clamp(1.0, 1.8),
               crossAxisSpacing: 28,
               children: [
                 for (final station in kStations) _stationTile(station),
@@ -312,12 +361,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
           const Icon(Icons.volume_up, color: Colors.white),
           Expanded(
             child: Slider(
-              value: settings.volume,
+              value: settings.volume.clamp(0.0, 1.0),
               onChanged: (value) async {
+                // Ao vivo, sem gravar a cada tick; grava ao soltar.
+                await controller.updateSettings(
+                  settings.copyWith(volume: value),
+                  persist: false,
+                );
+                if (mounted) setState(() {});
+              },
+              onChangeEnd: (value) async {
                 await controller.updateSettings(
                   settings.copyWith(volume: value),
                 );
-                if (mounted) setState(() {});
               },
             ),
           ),
@@ -382,8 +438,12 @@ class _SettingsScreenState extends State<SettingsScreen> {
         Row(
           children: [
             SizedBox(
-              width: MediaQuery.sizeOf(context).width < 600 ? 96 : 130,
-              child: Text(labels[i]),
+              width: MediaQuery.sizeOf(context).width < 600 ? 88 : 130,
+              child: Text(
+                labels[i],
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
             ),
             Expanded(
               child: Slider(
@@ -397,8 +457,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   gains[i] = value;
                   await controller.updateSettings(
                     settings.copyWith(eqPreset: 'Manual', eqGainsDb: gains),
+                    persist: false,
                   );
                   if (mounted) setState(() {});
+                },
+                onChangeEnd: (value) async {
+                  final gains = List<double>.of(settings.eqGainsDb);
+                  gains[i] = value;
+                  await controller.updateSettings(
+                    settings.copyWith(eqPreset: 'Manual', eqGainsDb: gains),
+                  );
                 },
               ),
             ),

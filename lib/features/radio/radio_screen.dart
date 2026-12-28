@@ -83,8 +83,12 @@ class _RadioScreenState extends State<RadioScreen> {
   }
 
   void _onPageChanged(int index) {
+    final stations = controller.visibleStations;
+    // A fileira pode encolher (estações desligadas nas configurações)
+    // com a página antiga além do fim: ignora índice inválido.
+    if (index < 0 || index >= stations.length) return;
     _page = index;
-    controller.tune(controller.visibleStations[index]);
+    controller.tune(stations[index]);
   }
 
   void _onStationTap(int index) {

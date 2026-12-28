@@ -24,14 +24,17 @@ class SettingsRepository {
       sourcePath: prefs.getString(_kSourcePath) ?? '',
       disabledStationIds:
           (prefs.getStringList(_kDisabled) ?? const []).toSet(),
-      volume: prefs.getDouble(_kVolume) ?? 1.0,
+      // Clamp: valor fora de 0..1 quebraria o Slider (assertion).
+      volume: (prefs.getDouble(_kVolume) ?? 1.0).clamp(0.0, 1.0),
       tuningNoise: prefs.getBool(_kNoise) ?? true,
       rememberLastStation: prefs.getBool(_kRemember) ?? true,
       lastStationId: prefs.getString(_kLastStation),
       eqPreset: prefs.getString(_kEqPreset) ?? 'Carro',
       eqGainsDb: gains == null || gains.length != 5
           ? const [0, 0, 0, 0, 0]
-          : gains.map((g) => double.tryParse(g) ?? 0).toList(),
+          : gains
+              .map((g) => (double.tryParse(g) ?? 0).clamp(-10.0, 10.0))
+              .toList(),
     );
   }
 
@@ -51,6 +54,8 @@ class SettingsRepository {
     await prefs.setBool(_kRemember, settings.rememberLastStation);
     if (settings.lastStationId != null) {
       await prefs.setString(_kLastStation, settings.lastStationId!);
+    } else {
+      await prefs.remove(_kLastStation);
     }
     await prefs.setString(_kEqPreset, settings.eqPreset);
     await prefs.setStringList(

@@ -103,13 +103,20 @@ recusa entradas comprimidas. Use os scripts prontos:
 ```
 
 Manual: 7-Zip → nível de compressão **"Armazenar"**; ou `zip -0 -r`.
+Pacote acima de 4 GB vira **ZIP64** automaticamente nesses geradores —
+o leitor do app suporta ZIP64 e nomes com acento (UTF-8).
 
 ### Copiar para a multimídia
 
 1. Copie o `radios.zip` (ou a pasta) para a memória interna da
    multimídia (pen drive, cabo ou cartão — uma vez só).
 2. Abra o app → engrenagem → **Pacote de músicas** → escolha
-   ZIP ou Pasta → **Escolher** e aponte o caminho.
+   ZIP ou Pasta → **Escolher** e aponte o caminho. O app pede
+   permissão de acesso aos arquivos (o pacote fica fora da pasta
+   do app) e de notificação (mídia em segundo plano) — aceite as duas.
+   Se o seletor copiar o ZIP gigante para o cache em vez de apontar
+   o caminho real, digite o caminho manualmente no campo
+   (ex.: `/storage/emulated/0/radios.zip`) e confirme.
 3. Pronto. O app conta as músicas por estação e a rádio toca offline,
    sem internet, sem depender de ninguém.
 
@@ -150,7 +157,7 @@ Navegação (igual nos dois):
 
 ## Build e instalação
 
-Pré-requisitos: Flutter 3.22+ / Dart 3.3+.
+Pré-requisitos: Flutter 3.27+ / Dart 3.6+.
 
 ```bash
 flutter pub get

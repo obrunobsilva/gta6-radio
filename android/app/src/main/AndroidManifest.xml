@@ -9,6 +9,10 @@
     <uses-permission
         android:name="android.permission.READ_EXTERNAL_STORAGE"
         android:maxSdkVersion="32" />
+    <!-- Pacote de ~4 GB fora da pasta do app (memória da multimídia):
+         sem acesso amplo, caminho manual/pasta solta é negado pelo
+         Android 11+. Uso pessoal, sem Play Store. -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
 
     <application
         android:label="GTA 6 Rádio"
@@ -17,6 +21,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:theme="@style/LaunchTheme"
             android:launchMode="singleTop"
             android:resizeableActivity="true"
             android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|locale|layoutDirection|fontScale|screenLayout|density|uiMode"

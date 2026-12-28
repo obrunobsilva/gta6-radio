@@ -4,8 +4,9 @@ publish_to: "none"
 version: 0.1.0+1
 
 environment:
-  sdk: ">=3.3.0 <4.0.0"
-  flutter: ">=3.22.0"
+  # Color.withValues (tema/widgets) exige Flutter 3.27+ / Dart 3.6+.
+  sdk: ">=3.6.0 <4.0.0"
+  flutter: ">=3.27.0"
 
 dependencies:
   flutter:
@@ -19,6 +20,9 @@ dependencies:
   shared_preferences: ^2.3.2
   # Seletor de pasta/arquivo para apontar o pacote de músicas.
   file_picker: ^8.1.2
+  # Permissões em tempo de execução: notificação de mídia (Android 13+)
+  # e acesso aos arquivos do pacote na memória da multimídia/celular.
+  permission_handler: ^11.3.1
   path_provider: ^2.1.4
   path: ^1.9.0
 

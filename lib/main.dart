@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
+import 'package:permission_handler/permission_handler.dart';
 
 import 'app.dart';
 import 'services/equalizer_service.dart';
@@ -31,4 +34,11 @@ Future<void> main() async {
   await controller.init();
 
   runApp(Gta6RadioApp(controller: controller));
+
+  // Android 13+: sem essa permissão a notificação de mídia não aparece.
+  // Pedido depois do runApp para não travar a abertura; se negar, a
+  // rádio toca do mesmo jeito, só sem notificação visível.
+  unawaited(
+    Permission.notification.request().then((_) {}, onError: (_) {}),
+  );
 }

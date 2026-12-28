@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
@@ -19,7 +20,7 @@ class TuningNoise {
       _filePath ??= await _generate();
       await _player.setFilePath(_filePath!);
       await _player.setVolume(0.35);
-      await _player.play();
+      unawaited(_player.play());
     } catch (_) {
       // Chiado é enfeite: se falhar, a rádio troca do mesmo jeito.
     }

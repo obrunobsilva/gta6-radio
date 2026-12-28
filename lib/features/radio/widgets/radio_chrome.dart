@@ -37,16 +37,25 @@ class RadioHeader extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Text(
-            'GTA 6 RÁDIO',
-            style: TextStyle(
-              fontSize: compact ? 20 : 26,
-              fontWeight: FontWeight.w900,
-              fontStyle: FontStyle.italic,
-              letterSpacing: 1.2,
-              shadows: const [
-                Shadow(color: ViceColors.sunsetPink, blurRadius: 14),
-              ],
+          // Flexible+FittedBox: título encolhe em tela estreita/fonte
+          // grande em vez de empurrar a engrenagem para fora.
+          Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'GTA 6 RÁDIO',
+                maxLines: 1,
+                style: TextStyle(
+                  fontSize: compact ? 20 : 26,
+                  fontWeight: FontWeight.w900,
+                  fontStyle: FontStyle.italic,
+                  letterSpacing: 1.2,
+                  shadows: const [
+                    Shadow(color: ViceColors.sunsetPink, blurRadius: 14),
+                  ],
+                ),
+              ),
             ),
           ),
           const SizedBox(width: 14),
@@ -102,7 +111,13 @@ class RadioErrorBanner extends StatelessWidget {
           const Icon(Icons.info_outline, color: ViceColors.sunsetOrange),
           const SizedBox(width: 12),
           Expanded(
-            child: Text(message, style: const TextStyle(fontSize: 15)),
+            child: Text(
+              message,
+              // Erro longo não pode comer a tela e espremer a fileira.
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 15),
+            ),
           ),
         ],
       ),
@@ -229,9 +244,13 @@ class PlaybackControls extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Row(
-      mainAxisAlignment: alignment,
-      children: [
+    // FittedBox: em tela muito estreita os botões encolhem juntos
+    // em vez de estourar a largura (overflow amarelo/preto).
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Row(
+        mainAxisAlignment: alignment,
+        children: [
         _bigButton(
           icon: Icons.skip_previous,
           size: skipSize,
@@ -245,12 +264,13 @@ class PlaybackControls extends StatelessWidget {
           onPressed: controller.togglePlay,
         ),
         SizedBox(width: spacing),
-        _bigButton(
-          icon: Icons.skip_next,
-          size: skipSize,
-          onPressed: controller.next,
-        ),
-      ],
+          _bigButton(
+            icon: Icons.skip_next,
+            size: skipSize,
+            onPressed: controller.next,
+          ),
+        ],
+      ),
     );
   }
 

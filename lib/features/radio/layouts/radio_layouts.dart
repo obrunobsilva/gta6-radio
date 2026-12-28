@@ -151,22 +151,37 @@ class LandscapePhoneRadioLayout extends StatelessWidget {
               ),
               Expanded(
                 flex: 5,
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    NowPlaying(
-                      controller: controller,
-                      stationFontSize: 28,
-                      trackFontSize: 17,
-                    ),
-                    const SizedBox(height: 14),
-                    PlaybackControls(
-                      controller: controller,
-                      playSize: 72,
-                      skipSize: 56,
-                      spacing: 20,
-                    ),
-                  ],
+                // Altura curta + banner de erro/fonte grande: rola em
+                // vez de estourar a coluna.
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    return SingleChildScrollView(
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          minHeight: constraints.maxHeight,
+                        ),
+                        child: Center(
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              NowPlaying(
+                                controller: controller,
+                                stationFontSize: 28,
+                                trackFontSize: 17,
+                              ),
+                              const SizedBox(height: 14),
+                              PlaybackControls(
+                                controller: controller,
+                                playSize: 72,
+                                skipSize: 56,
+                                spacing: 20,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    );
+                  },
                 ),
               ),
             ],

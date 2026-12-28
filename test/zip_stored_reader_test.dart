@@ -84,6 +84,15 @@ void main() {
       expect(await extracted.readAsBytes(), songA);
     });
 
+    test('nome com acento (UTF-8) não vira lixo', () async {
+      final zipFile = File('${tempDir.path}/radios.zip');
+      await zipFile.writeAsBytes(
+        buildStoredZip({'flash-fm/Artista - Música Açaí.mp3': [1, 2, 3]}),
+      );
+      final entries = await ZipStoredReader(zipFile).entries();
+      expect(entries.single.name, 'flash-fm/Artista - Música Açaí.mp3');
+    });
+
     test('recusa entrada comprimida com erro claro', () async {
       final zipFile = File('${tempDir.path}/radios.zip');
       final bytes = buildStoredZip({'flash-fm/A.mp3': [1, 2, 3]});
