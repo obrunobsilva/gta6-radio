@@ -11,7 +11,18 @@ class TrackRef {
 
   final String stationId;
 
+  /// "Artista - Música", vindo do nome do arquivo.
   final String title;
+
+  String get artist {
+    final i = title.indexOf(' - ');
+    return i <= 0 ? '' : title.substring(0, i).trim();
+  }
+
+  String get song {
+    final i = title.indexOf(' - ');
+    return i <= 0 ? title : title.substring(i + 3).trim();
+  }
 
   final TrackSource source;
 

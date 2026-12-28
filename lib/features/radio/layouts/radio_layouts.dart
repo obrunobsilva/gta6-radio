@@ -95,7 +95,7 @@ class PortraitRadioLayout extends StatelessWidget {
         ),
         NowPlaying(
           controller: controller,
-          stationFontSize: 30,
+          stationFontSize: 25,
           trackFontSize: 18,
         ),
         const SizedBox(height: 16),
@@ -163,7 +163,7 @@ class LandscapePhoneRadioLayout extends StatelessWidget {
                             children: [
                               NowPlaying(
                                 controller: controller,
-                                stationFontSize: 28,
+                                stationFontSize: 23,
                                 trackFontSize: 17,
                               ),
                               const SizedBox(height: 14),

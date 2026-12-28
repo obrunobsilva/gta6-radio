@@ -197,7 +197,7 @@ class NowPlaying extends StatelessWidget {
   const NowPlaying({
     super.key,
     required this.controller,
-    this.stationFontSize = 34,
+    this.stationFontSize = 27,
     this.trackFontSize = 20,
     this.alignment = CrossAxisAlignment.center,
   });
@@ -227,25 +227,47 @@ class NowPlaying extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
               fontSize: stationFontSize,
-              fontWeight: FontWeight.w900,
-              fontStyle: FontStyle.italic,
+              fontWeight: FontWeight.w600,
+              fontFamily: 'sans-serif-condensed',
+              letterSpacing: 0.6,
               shadows: const [
-                Shadow(color: Colors.black87, blurRadius: 10),
+                Shadow(color: Colors.black87, blurRadius: 6),
               ],
             ),
           ),
           const SizedBox(height: 2),
+          // Referência: título da música e, logo abaixo, o artista.
+          Text(
+            track?.song.toUpperCase() ?? 'SEM MÚSICAS NESTA ESTAÇÃO',
+            textAlign: textAlign,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: trackFontSize,
+              fontWeight: FontWeight.w600,
+              fontFamily: 'sans-serif-condensed',
+              letterSpacing: 0.6,
+              shadows: const [
+                Shadow(color: Colors.black87, blurRadius: 8),
+              ],
+            ),
+          ),
           Text(
             track == null
-                ? (current == null
-                    ? ''
-                    : 'Sem músicas nesta estação — confira o pacote '
-                        'em Configurações')
-                : track.title.toUpperCase(),
+                ? 'CONFIGURE O PACOTE EM SETTINGS'
+                : track.artist.toUpperCase(),
             textAlign: textAlign,
-            maxLines: 2,
+            maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: TextStyle(fontSize: trackFontSize, color: Colors.white70),
+            style: TextStyle(
+              fontSize: trackFontSize * 0.88,
+              fontWeight: FontWeight.w600,
+              fontFamily: 'sans-serif-condensed',
+              letterSpacing: 0.6,
+              shadows: const [
+                Shadow(color: Colors.black87, blurRadius: 8),
+              ],
+            ),
           ),
         ],
       ),
