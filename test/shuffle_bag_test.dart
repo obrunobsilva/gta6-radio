@@ -27,6 +27,13 @@ void main() {
       expect(bag.next(), 'única');
     });
 
+    test('peek não consome: next devolve o mesmo item', () {
+      final bag = ShuffleBag<int>([1, 2, 3], random: Random(3));
+      final peeked = bag.peek();
+      expect(bag.peek(), peeked);
+      expect(bag.next(), peeked);
+    });
+
     test('estação vazia retorna null', () {
       final bag = ShuffleBag<int>([], random: Random(1));
       expect(bag.isEmpty, isTrue);

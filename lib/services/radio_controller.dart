@@ -32,6 +32,26 @@ class _StationMemory {
   final Duration? duration;
 }
 
+/// Pré-carga da estação provável durante o arrasto.
+class _Preload {
+  _Preload({
+    required this.stationId,
+    required this.track,
+    required this.fromBag,
+    required this.ready,
+  });
+
+  final String stationId;
+  final TrackRef track;
+
+  /// Veio do saco (peek): consumir no assento.
+  final bool fromBag;
+
+  /// True quando carregada e posicionada, pronta para play().
+  final Future<bool> ready;
+  Duration? duration;
+}
+
 /// Sintonia, loop embaralhado, ponto aleatório e memória por estação.
 /// Aleatório e entrar no meio da música são fixos, sem opção de desligar.
 class RadioController extends ChangeNotifier {
@@ -69,6 +89,13 @@ class RadioController extends ChangeNotifier {
   /// verdade. A origem fica guardada para retomar se ele voltar
   /// para a mesma estação.
   bool _dragTuning = false;
+
+  /// Faixa da estação provável já carregada no player (pausada)
+  /// durante o arrasto: no assento é só play(), sem esperar
+  /// setFilePath + seek com o chiado tocando.
+  _Preload? _preload;
+  int _preloadGeneration = 0;
+
   Station? _dragOriginStation;
   TrackRef? _dragOriginTrack;
   bool _dragWasPlaying = false;
@@ -114,6 +141,8 @@ class RadioController extends ChangeNotifier {
 
   /// (Re)varre o pacote; [autoTune] sintoniza ao abrir o app.
   Future<void> rescan({bool autoTune = false}) async {
+    _preload = null;
+    _preloadGeneration++;
     errorMessage = null;
     library = MusicLibrary(
       settings: settings,
@@ -205,11 +234,101 @@ class RadioController extends ChangeNotifier {
     _dragOriginPosition = player.position;
     _dragOriginDuration = player.duration;
     _dragStartedAt = DateTime.now();
+    _preload = null;
+    _preloadGeneration++;
     // Invalida carregamento em curso: quem manda agora é o arrasto.
     _generation++;
     _rememberCurrent();
     unawaited(_noise.startLoop());
     unawaited(player.pause());
+  }
+
+  /// Pré-carrega a faixa de [station] (provável destino do
+  /// arrasto/toque) pausada e já posicionada. Cruzar para outra
+  /// estação troca a pré-carga; voltar para a origem pré-carrega
+  /// a música dela. Sem consumir o saco: só no assento.
+  void preloadStation(Station station) {
+    if (!_dragTuning || library == null) return;
+    if (_preload?.stationId == station.id) return;
+    final selection = _selectFor(station);
+    if (selection == null) {
+      _preload = null;
+      _preloadGeneration++;
+      return;
+    }
+    final (track, startAt, fromBag) = selection;
+    final generation = ++_preloadGeneration;
+    late final _Preload preload;
+    preload = _Preload(
+      stationId: station.id,
+      track: track,
+      fromBag: fromBag,
+      ready: _loadPreload(
+        track,
+        startAt: startAt,
+        generation: generation,
+        onDuration: (d) => preload.duration = d,
+      ),
+    );
+    _preload = preload;
+  }
+
+  Future<bool> _loadPreload(
+    TrackRef track, {
+    required Duration? startAt,
+    required int generation,
+    required void Function(Duration?) onDuration,
+  }) async {
+    bool stale() => generation != _preloadGeneration;
+    try {
+      final path = await library!.playablePath(track);
+      if (stale()) return false;
+      final duration = await player.setFilePath(
+        path,
+        initialPosition: startAt,
+      );
+      onDuration(duration);
+      if (stale()) return false;
+      if (startAt == null) {
+        // Ponto aleatório precisa da duração: seek ainda no
+        // arrasto, não no assento.
+        final start = randomTunePoint(duration ?? Duration.zero);
+        if (start > Duration.zero) await player.seek(start);
+      }
+      return !stale();
+    } catch (_) {
+      // Pré-carga falhou: o assento cai para o carregamento normal.
+      return false;
+    }
+  }
+
+  /// Faixa e ponto de entrada de [station], como a sintonia
+  /// escolheria, sem consumir o saco. Null sem músicas.
+  (TrackRef, Duration?, bool)? _selectFor(Station station) {
+    if (station.id == _dragOriginStation?.id &&
+        _dragOriginTrack != null &&
+        _dragStartedAt != null) {
+      final advanced = advancedPosition(
+        positionWhenLeft: _dragOriginPosition,
+        elapsed: DateTime.now().difference(_dragStartedAt!),
+        duration: _dragOriginDuration,
+      );
+      if (advanced != null) return (_dragOriginTrack!, advanced, false);
+      // Passou do fim durante o arrasto: próxima do loop.
+    } else {
+      final memory = _memory[station.id];
+      if (memory != null) {
+        final advanced = advancedPosition(
+          positionWhenLeft: memory.position,
+          elapsed: DateTime.now().difference(memory.leftAt),
+          duration: memory.duration,
+        );
+        if (advanced != null) return (memory.track, advanced, false);
+      }
+    }
+    final track = _bagFor(station.id).peek();
+    if (track == null) return null;
+    return (track, null, true);
   }
 
   /// A fileira assentou em [station]: a música dela entra junto
@@ -236,6 +355,24 @@ class RadioController extends ChangeNotifier {
     if (!backToOrigin) {
       // force: se o arrasto interrompeu uma sintonia, a estação
       // atual pode ser a assentada mas a música ainda ser da antiga.
+      await tune(station, noiseAlreadyRunning: true, force: true);
+      return;
+    }
+    final preload = _preload;
+    if (preload != null &&
+        preload.stationId == station.id &&
+        preload.track == originTrack) {
+      // Origem pré-carregada ao cruzar de volta: só play().
+      if (await preload.ready) {
+        _preload = null;
+        if (wasPlaying) unawaited(player.play());
+        unawaited(_noise.resolve());
+        notifyListeners();
+        return;
+      }
+    } else if (preload != null) {
+      // Pré-carga de outra estação trocou a fonte do player:
+      // recarregar a origem pela sintonia normal.
       await tune(station, noiseAlreadyRunning: true, force: true);
       return;
     }
@@ -304,6 +441,38 @@ class RadioController extends ChangeNotifier {
     settings = settings.copyWith(lastStationId: station.id);
     unawaited(_settingsRepo.save(settings));
 
+    // Pré-carga do arrasto pronta: assentou, play() imediato com
+    // o chiado resolvendo por cima, sem carregar nada agora.
+    final preload = _preload;
+    if (preload != null && preload.stationId == station.id) {
+      if (await preload.ready) {
+        _preload = null;
+        if (preload.fromBag) _bagFor(station.id).next();
+        currentTrack = preload.track;
+        if (_history.isEmpty || _history.last != preload.track) {
+          _history.add(preload.track);
+          if (_history.length > 50) _history.removeAt(0);
+        }
+        handler.showNowPlaying(
+          stationId: station.id,
+          stationName: station.name,
+          trackTitle: preload.track.title,
+          duration: preload.duration,
+        );
+        errorMessage = null;
+        unawaited(player.play());
+        if (withNoise) unawaited(_noise.resolve());
+        notifyListeners();
+        return;
+      }
+      _preload = null;
+    } else if (preload != null) {
+      // Pré-carga de outra estação: invalidar para não trocar a
+      // fonte do player depois da sintonia.
+      _preload = null;
+      _preloadGeneration++;
+    }
+
     final memory = _memory[station.id];
     if (memory != null) {
       final elapsed = DateTime.now().difference(memory.leftAt);
@@ -350,7 +519,10 @@ class RadioController extends ChangeNotifier {
     await _playTrack(track, startAt: Duration.zero);
   }
 
-  Future<void> _advance({required bool fromStart, bool withNoise = false}) async {
+  Future<void> _advance({
+    required bool fromStart,
+    bool withNoise = false,
+  }) async {
     final station = currentStation;
     if (station == null) return;
     final track = _bagFor(station.id).next();
@@ -377,6 +549,10 @@ class RadioController extends ChangeNotifier {
   }) async {
     final station = currentStation;
     if (station == null || library == null) return;
+    // Carregamento direto assume o player: pré-carga pendente
+    // não pode trocar a fonte depois.
+    _preload = null;
+    _preloadGeneration++;
     final generation = ++_generation;
     bool stale() =>
         generation != _generation || currentStation?.id != station.id;
@@ -392,10 +568,17 @@ class RadioController extends ChangeNotifier {
     try {
       final path = await library!.playablePath(track);
       if (stale()) return;
-      final duration = await player.setFilePath(path);
+      // Ponto conhecido entra no próprio setFilePath, sem seek
+      // separado aguardado depois do carregamento.
+      final duration = await player.setFilePath(
+        path,
+        initialPosition: startAt,
+      );
       if (stale()) return;
-      final start = startAt ?? randomTunePoint(duration ?? Duration.zero);
-      if (start > Duration.zero) await player.seek(start);
+      if (startAt == null) {
+        final start = randomTunePoint(duration ?? Duration.zero);
+        if (start > Duration.zero) await player.seek(start);
+      }
       if (stale()) return;
       currentTrack = track;
       if (_history.isEmpty || _history.last != track) {
@@ -409,13 +592,13 @@ class RadioController extends ChangeNotifier {
         duration: duration,
       );
       errorMessage = null;
-      notifyListeners();
       if (stale()) return;
       // Não aguardar play(): no just_audio o Future só completa ao
       // pausar/terminar; aguardar travaria troca de estação e próxima.
       // O chiado resolve junto, por cima do começo da música.
       unawaited(player.play());
       if (noiseOn) unawaited(_noise.resolve());
+      notifyListeners();
     } catch (e) {
       if (stale()) return;
       if (noiseOn) unawaited(_noise.stop());

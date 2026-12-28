@@ -30,6 +30,14 @@ class ShuffleBag<T> {
     }
   }
 
+  /// Próxima sem consumir (pré-carga durante o arrasto): o
+  /// [next] seguinte devolve o mesmo item se nada mudar.
+  T? peek() {
+    if (_items.isEmpty) return null;
+    if (_bag.isEmpty) _refill();
+    return _bag.first;
+  }
+
   /// Próxima música do loop. Null se a estação não tem músicas.
   T? next() {
     if (_items.isEmpty) return null;

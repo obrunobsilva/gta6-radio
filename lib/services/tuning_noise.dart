@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:math';
 
 import 'package:just_audio/just_audio.dart';
 import 'package:path/path.dart' as p;
@@ -17,7 +16,6 @@ import 'tuning_noise_data.dart';
 class TuningNoise {
   final AudioPlayer _player =
       AudioPlayer(handleAudioSessionActivation: false);
-  final Random _random = Random();
   String? _path;
   bool _looping = false;
   int _session = 0;
@@ -43,25 +41,18 @@ class TuningNoise {
     }
   }
 
-  /// Começa o chiado contínuo (idempotente: arrasto + sintonia
-  /// chamando junto não reinicia nem duplica). Ponto de partida
-  /// aleatório, para arrastos seguidos não soarem iguais.
+  /// Começa o chiado contínuo na hora (idempotente: arrasto +
+  /// sintonia chamando junto não reinicia nem duplica). Sem seek
+  /// antes do play(): seek aguardado atrasava o chiado e ele só
+  /// entrava com a estação já sendo selecionada. Retoma de onde
+  /// pausou — ponto já arbitrário, arrastos não soam iguais.
   Future<void> startLoop() async {
     if (_path == null || _looping) return;
     _looping = true;
-    final session = ++_session;
-    try {
-      final startMs = _random.nextInt(
-        kTuningNoiseDuration.inMilliseconds - 1000,
-      );
-      await _player.setVolume(1);
-      await _player.seek(Duration(milliseconds: startMs));
-      if (!_looping || session != _session) return;
-      // Não aguardar play(): o Future só completa ao pausar/terminar.
-      unawaited(_player.play());
-    } catch (_) {
-      if (session == _session) _looping = false;
-    }
+    _session++;
+    unawaited(_player.setVolume(1));
+    // Não aguardar play(): o Future só completa ao pausar/terminar.
+    unawaited(_player.play());
   }
 
   /// Resolução do chiado: fade de ~45 ms até sumir. Quem chama
@@ -81,7 +72,6 @@ class TuningNoise {
       }
       if (session != _session || _looping) return;
       await _player.pause();
-      await _player.seek(Duration.zero);
       await _player.setVolume(1);
     } catch (_) {}
   }
@@ -92,7 +82,6 @@ class TuningNoise {
     _session++;
     try {
       await _player.pause();
-      await _player.seek(Duration.zero);
       await _player.setVolume(1);
     } catch (_) {}
   }

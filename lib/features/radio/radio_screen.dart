@@ -124,9 +124,16 @@ class _RadioScreenState extends State<RadioScreen> {
   }
 
   void _onPageChanged(int page) {
-    // Só acompanha a página: sintonizar é no assento da fileira,
-    // não ao cruzar metade do caminho durante o arrasto.
+    // Sintonizar é no assento, não ao cruzar metade do caminho —
+    // mas a faixa da estação provável já pré-carrega aqui, para
+    // no assento ser só play(), sem delay.
     _page = page;
+    if (_userDragging || _tapScrolling) {
+      final stations = controller.visibleStations;
+      if (page >= 0 && page < stations.length) {
+        controller.preloadStation(stations[page]);
+      }
+    }
   }
 
   void _onStationTap(int page) {
@@ -136,6 +143,8 @@ class _RadioScreenState extends State<RadioScreen> {
     _tapScrolling = true;
     if (controller.trackCountOf(stations[page].id) > 0) {
       controller.beginStationDrag();
+      // Carrega durante a animação até a vizinha, não depois dela.
+      controller.preloadStation(stations[page]);
     }
     _pageController?.animateToPage(
       page,
@@ -148,8 +157,14 @@ class _RadioScreenState extends State<RadioScreen> {
   /// `dragDetails` só vem em gesto do usuário — abertura, reancorar
   /// e sincronização programática passam direto.
   bool _onScrollNotification(ScrollNotification notification) {
-    if (notification is ScrollStartNotification &&
-        notification.dragDetails != null) {
+    final dragDetails = switch (notification) {
+      ScrollStartNotification(:final dragDetails) => dragDetails,
+      ScrollUpdateNotification(:final dragDetails) => dragDetails,
+      _ => null,
+    };
+    if (dragDetails != null && !_userDragging) {
+      // Primeiro movimento do arrasto: música corta e chiado entra
+      // já. ScrollUpdate é backup se o Start passar sem dragDetails.
       _userDragging = true;
       _tapScrolling = false;
       controller.beginStationDrag();
