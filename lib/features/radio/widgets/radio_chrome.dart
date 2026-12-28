@@ -3,7 +3,6 @@
 import 'package:flutter/material.dart';
 
 import '../../../core/theme/vice_theme.dart';
-import '../../../core/utils/circular_index.dart';
 import '../../../domain/models/station.dart';
 import '../../../services/radio_controller.dart';
 import '../../settings/settings_screen.dart';
@@ -244,10 +243,8 @@ class _HeaderMessage extends StatelessWidget {
   }
 }
 
-/// Fileira circular de estações: a última encosta na primeira e
-/// arrastar nunca bate em fim. Arrastar sintoniza; tocar na
-/// vizinha rola até ela. Índice da página é virtual (ver
-/// `circular_index.dart`); a estação é `virtual % length`.
+/// Fileira de estações com começo e fim, como no jogo.
+/// Arrastar sintoniza; tocar na vizinha rola até ela.
 class StationCarousel extends StatelessWidget {
   const StationCarousel({
     super.key,
@@ -268,16 +265,15 @@ class StationCarousel extends StatelessWidget {
     final current = controller.currentStation;
     return PageView.builder(
       controller: pageController,
-      // Sem itemCount: fileira infinita nos dois sentidos.
+      itemCount: stations.length,
       physics: stations.length <= 1
           ? const NeverScrollableScrollPhysics()
           : null,
       onPageChanged: onPageChanged,
-      itemBuilder: (context, virtualPage) {
-        final station =
-            stations[circularRealIndex(virtualPage, stations.length)];
+      itemBuilder: (context, page) {
+        final station = stations[page];
         return GestureDetector(
-          onTap: () => onStationTap(virtualPage),
+          onTap: () => onStationTap(page),
           child: StationCard(
             station: station,
             selected: station.id == current?.id,

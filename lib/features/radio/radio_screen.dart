@@ -3,7 +3,6 @@
 import 'package:flutter/material.dart';
 
 import '../../core/layout/responsive_layout.dart';
-import '../../core/utils/circular_index.dart';
 import '../../domain/models/station.dart';
 import '../../services/radio_controller.dart';
 import 'layouts/radio_layouts.dart';
@@ -25,12 +24,11 @@ class _RadioScreenState extends State<RadioScreen> {
   PageController? _pageController;
   RadioLayoutKind? _pageControllerLayout;
 
-  /// Página virtual da fileira circular (ver `circular_index.dart`):
-  /// a estação real é `_page % visibleStations.length`.
+  /// Página atual da fileira (índice em `visibleStations`).
   int _page = 0;
 
   /// Assinatura das estações visíveis: mudou (ligou/desligou nas
-  /// configurações), a página virtual é reancorada na estação atual.
+  /// configurações), a página é reancorada na estação atual.
   String? _stationsSignature;
 
   /// Reancorar não sintoniza de novo: ignora o onPageChanged do salto.
@@ -57,18 +55,11 @@ class _RadioScreenState extends State<RadioScreen> {
     if (current == null || stations.isEmpty) return;
     final index = stations.indexWhere((s) => s.id == current.id);
     if (index < 0) return;
-    // Caminho curto na fileira circular: da primeira pra última
-    // é um passo pra esquerda, não a volta inteira.
-    final target = nearestCircularPage(
-      currentVirtual: _page,
-      targetReal: index,
-      length: stations.length,
-    );
-    if (target == _page) return;
-    _page = target;
+    if (index == _page) return;
+    _page = index;
     if (_pageController?.hasClients ?? false) {
       _pageController!.animateToPage(
-        target,
+        index,
         duration: const Duration(milliseconds: 350),
         curve: Curves.easeOut,
       );
@@ -95,26 +86,25 @@ class _RadioScreenState extends State<RadioScreen> {
     return created;
   }
 
-  void _onPageChanged(int virtualPage) {
+  void _onPageChanged(int page) {
     if (_reanchoring) return;
     final stations = controller.visibleStations;
-    if (stations.isEmpty) return;
-    _page = virtualPage;
-    final real = circularRealIndex(virtualPage, stations.length);
-    controller.tune(stations[real]);
+    if (page < 0 || page >= stations.length) return;
+    _page = page;
+    controller.tune(stations[page]);
   }
 
-  void _onStationTap(int virtualPage) {
+  void _onStationTap(int page) {
     _pageController?.animateToPage(
-      virtualPage,
+      page,
       duration: const Duration(milliseconds: 350),
       curve: Curves.easeOut,
     );
   }
 
   /// Estações ligadas/desligadas mudam o tamanho da fileira e a
-  /// página virtual passaria a apontar pra outra estação: salta
-  /// (sem animar nem sintonizar) pra página da estação atual.
+  /// página passaria a apontar pra outra estação: salta (sem
+  /// animar nem sintonizar) pra página da estação atual.
   void _reanchorIfStationsChanged(
     List<Station> stations,
     int currentIndex,
@@ -123,12 +113,10 @@ class _RadioScreenState extends State<RadioScreen> {
     if (_stationsSignature == signature) return;
     final firstBuild = _stationsSignature == null;
     _stationsSignature = signature;
-    if (firstBuild || _pageController == null) return;
-    final length = stations.length;
-    final real = currentIndex >= 0
+    if (firstBuild || _pageController == null || stations.isEmpty) return;
+    _page = currentIndex >= 0
         ? currentIndex
-        : circularRealIndex(_page, length);
-    _page = circularBasePage(length) + real;
+        : _page.clamp(0, stations.length - 1);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !(_pageController?.hasClients ?? false)) return;
       _reanchoring = true;
@@ -162,10 +150,8 @@ class _RadioScreenState extends State<RadioScreen> {
     final current = controller.currentStation;
     final initialIndex =
         current == null ? 0 : stations.indexWhere((s) => s.id == current.id);
-    // Começa longe das bordas da fileira circular, na última
-    // estação lembrada: arrastar pra esquerda já mostra a última.
-    final initialPage = circularBasePage(stations.length) +
-        (initialIndex < 0 ? 0 : initialIndex);
+    // Abre na última estação lembrada.
+    final initialPage = initialIndex < 0 ? 0 : initialIndex;
     if (_pageController == null) _page = initialPage;
     _reanchorIfStationsChanged(stations, initialIndex);
 
