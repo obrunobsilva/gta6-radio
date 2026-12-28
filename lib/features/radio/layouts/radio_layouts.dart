@@ -1,3 +1,6 @@
+// material_ui so existe no Flutter novo (3.47+); manter
+// material.dart p/ compatibilidade com Flutter >= 3.27.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
 import '../../../services/radio_controller.dart';
@@ -49,12 +52,14 @@ class WideRadioLayout extends StatelessWidget {
         RadioHeader(controller: controller),
         RadioErrorBanner(controller: controller),
         Expanded(
-          child: _carousel((
-            controller: controller,
-            pageController: pageController,
-            onPageChanged: onPageChanged,
-            onStationTap: onStationTap,
-          )),
+          child: _carousel(
+            (
+              controller: controller,
+              pageController: pageController,
+              onPageChanged: onPageChanged,
+              onStationTap: onStationTap,
+            ),
+          ),
         ),
         NowPlaying(controller: controller),
         const SizedBox(height: 10),
@@ -89,12 +94,14 @@ class PortraitRadioLayout extends StatelessWidget {
         RadioHeader(controller: controller, compact: true),
         RadioErrorBanner(controller: controller),
         Expanded(
-          child: _carousel((
-            controller: controller,
-            pageController: pageController,
-            onPageChanged: onPageChanged,
-            onStationTap: onStationTap,
-          )),
+          child: _carousel(
+            (
+              controller: controller,
+              pageController: pageController,
+              onPageChanged: onPageChanged,
+              onStationTap: onStationTap,
+            ),
+          ),
         ),
         NowPlaying(
           controller: controller,
@@ -142,12 +149,14 @@ class LandscapePhoneRadioLayout extends StatelessWidget {
             children: [
               Expanded(
                 flex: 6,
-                child: _carousel((
-                  controller: controller,
-                  pageController: pageController,
-                  onPageChanged: onPageChanged,
-                  onStationTap: onStationTap,
-                )),
+                child: _carousel(
+                  (
+                    controller: controller,
+                    pageController: pageController,
+                    onPageChanged: onPageChanged,
+                    onStationTap: onStationTap,
+                  ),
+                ),
               ),
               Expanded(
                 flex: 5,

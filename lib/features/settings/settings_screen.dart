@@ -1,4 +1,7 @@
 import 'package:file_picker/file_picker.dart';
+// material_ui so existe no Flutter novo (3.47+); manter
+// material.dart p/ compatibilidade com Flutter >= 3.27.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 

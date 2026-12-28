@@ -1,6 +1,9 @@
 import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
+// material_ui so existe no Flutter novo (3.47+); manter
+// material.dart p/ compatibilidade com Flutter >= 3.27.
+// ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 import 'package:just_audio/just_audio.dart';
 import 'package:permission_handler/permission_handler.dart';
@@ -25,8 +28,12 @@ Future<void> main() async {
     config: const AudioServiceConfig(
       androidNotificationChannelId: 'com.obrunobsilva.gta6radio.audio',
       androidNotificationChannelName: 'GTA 6 Rádio',
+      // ongoing exige stopForegroundOnPause: true (assert do
+      // audio_service). Tocando, a notificacao fica fixa e a radio
+      // segue em segundo plano; pausado, o servico sai do foreground
+      // e a notificacao pode ser dispensada.
       androidNotificationOngoing: true,
-      androidStopForegroundOnPause: false,
+      androidStopForegroundOnPause: true,
     ),
   );
 
