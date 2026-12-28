@@ -234,8 +234,15 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (_importing) return;
     try {
       await _requestFilePermissions();
-      File? source;
+      // Cópia antiga do seletor no cache pode ocupar o tamanho do
+      // .tar inteiro; limpa antes pra não lotar o aparelho.
       try {
+        await FilePicker.platform.clearTemporaryFiles();
+      } catch (_) {}
+      // Arquivo já em Downloads é lido direto, sem o seletor copiar
+      // ~5 GB para o cache (tar + cópia lotava o emulador).
+      File? source = await _dataFileInDownloads();
+      if (source == null) try {
         final result = await FilePicker.platform.pickFiles(
           dialogTitle: 'Arquivo de data (gta6-radio-data.tar)',
           type: FileType.custom,

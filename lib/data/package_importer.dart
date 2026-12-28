@@ -32,7 +32,7 @@ class PackageImporter {
 
   /// Margem além do tamanho extraído: a pasta nova convive com a
   /// anterior até a ativação.
-  static const _marginBytes = 32 * 1024 * 1024;
+  static const _marginBytes = 8 * 1024 * 1024;
 
   Future<Directory> _baseDir() async {
     final override = _baseDirOverride;
@@ -203,9 +203,10 @@ class PackageImporter {
     final free = await freeBytes();
     if (free != null && free < total + _marginBytes) {
       throw FormatException(
-        'Espaço insuficiente: as músicas ocupam ${formatBytes(total)} '
-        'e só há ${formatBytes(free)} livres no aparelho. '
-        'Libere espaço e tente de novo.',
+        'Espaço insuficiente: a extração precisa de '
+        '${formatBytes(total)} livres (além do próprio .tar) e só há '
+        '${formatBytes(free)} livres no aparelho. Apague cópias do '
+        '.tar ou libere espaço e tente de novo.',
       );
     }
 
