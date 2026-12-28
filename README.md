@@ -1,6 +1,6 @@
 # GTA 6 Rádio 📻🌴
 
-Rádio do GTA VI para a **multimídia Android do carro**: todas as estações,
+Rádio do GTA VI para a **multimídia Android do carro e para o celular**: todas as estações,
 cara de Vice City (pôr do sol rosa/roxo/laranja, neon, cidade desfocada),
 fileira de estações arrastável com a selecionada em destaque no centro —
 e comportamento de **rádio de verdade**.
@@ -121,7 +121,25 @@ Manual: 7-Zip → nível de compressão **"Armazenar"**; ou `zip -0 -r`.
 - **Equalizador:** graves/médios/agudos + presets (Carro, Graves fortes,
   Voz clara, Plano), usando o motor de áudio do Android, sem sair do app.
 
-## Multimídia / navegação
+## Multimídia e celular / navegação
+
+O app funciona nos dois, com layout que se adapta ao espaço —
+sem trava de orientação: no celular a tela gira junto com o aparelho
+e a arrumação muda na hora, sem reiniciar a rádio.
+
+- **Multimídia / tela larga (paisagem):** fileira de estações em
+  destaque com vizinhas visíveis, nome/música embaixo e controles
+  bem grandes para usar dirigindo. Configurações centradas com
+  largura máxima e estações em duas colunas.
+- **Celular em pé (vertical):** estação selecionada grande no centro,
+  fileira rolável com cartão largo (vizinhas espiando nas bordas),
+  nome/música e controles empilhados embaixo, alvos de polegar.
+  Configurações em lista vertical.
+- **Celular deitado (horizontal):** meio-termo — fileira de estações
+  de um lado, tocando agora + controles do outro, aproveitando a
+  largura sem apertar a altura curta.
+
+Navegação (igual nos dois):
 
 - Tela principal **sem botão de voltar** desenhado: ela é a tela inicial.
 - **Voltar físico** nas configurações retorna para a rádio; na tela
@@ -129,7 +147,6 @@ Manual: 7-Zip → nível de compressão **"Armazenar"**; ou `zip -0 -r`.
 - **Home/menu** sai do app e a rádio **continua tocando** em segundo
   plano (foreground service + notificação de mídia). Reabrir volta
   para a estação que está tocando, sem reiniciar.
-- Paisagem travada, alvos grandes: feito para usar dirigindo.
 
 ## Build e instalação
 
@@ -143,7 +160,7 @@ flutter build apk --release
 # APK em build/app/outputs/flutter-apk/app-release.apk
 ```
 
-Instale o APK na multimídia (pen drive/ADB), copie o pacote de músicas,
+Instale o APK na multimídia ou no celular (pen drive/ADB), copie o pacote de músicas,
 aponte o caminho nas configurações e sintonize. 🌴
 
 > Se o `flutter build` reclamar de arquivos de plataforma faltando
@@ -155,12 +172,12 @@ aponte o caminho nas configurações e sintonize. 🌴
 Arquitetura modular e separada — detalhes em
 [`docs/ARQUITETURA.md`](docs/ARQUITETURA.md):
 
-- `lib/core/` tema Vice City + utilidades puras (shuffle, ponto aleatório)
+- `lib/core/` tema Vice City, breakpoints de layout responsivo (celular em pé/deitado, multimídia) + utilidades puras (shuffle, ponto aleatório)
 - `lib/domain/` modelos puros (estação, música, configurações)
 - `lib/data/` catálogo de estações, biblioteca de músicas, leitor ZIP, persistência
 - `lib/services/` controller da rádio, foreground service, equalizador, chiado
 - `lib/features/` telas (rádio e configurações) e widgets
-- `test/` testes do shuffle, ponto aleatório, catálogo e leitor ZIP
+- `test/` testes do shuffle, ponto aleatório, catálogo, leitor ZIP e escolha de layout por tamanho de tela
 
 ## Pendências conhecidas
 

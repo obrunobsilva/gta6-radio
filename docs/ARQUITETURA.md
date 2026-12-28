@@ -3,9 +3,10 @@
 ```
 lib/
   main.dart                  # sobe player, foreground service e controller
-  app.dart                   # MaterialApp, tema, paisagem travada
+  app.dart                   # MaterialApp e tema (sem trava de orientação)
   core/
     theme/vice_theme.dart    # cores/fontes Vice City
+    layout/responsive_layout.dart # breakpoints: celular em pé/deitado, multimídia
     utils/shuffle_bag.dart   # loop embaralhado sem repetição seguida
     utils/tune_point.dart    # ponto aleatório + estação continua tocando
   domain/models/             # Station, TrackRef, AppSettings (puros)
@@ -20,9 +21,9 @@ lib/
     equalizer_service.dart   # equalizador do Android dentro do app
     tuning_noise.dart        # chiado de sintonia sintetizado
   features/
-    radio/                   # tela principal + widgets (cartão, fundo)
+    radio/                   # tela principal, layouts por breakpoint e widgets
     settings/                # tela de configurações
-test/                        # shuffle, ponto aleatório, catálogo, ZIP
+test/                        # shuffle, ponto aleatório, catálogo, ZIP, layout
 tools/                       # scripts p/ montar o radios.zip (stored)
 ```
 
@@ -45,3 +46,10 @@ tools/                       # scripts p/ montar o radios.zip (stored)
 - **Sem arte com copyright no APK.** Fundo Vice City e logos são
   desenhados em código (placeholders temáticos). Trocar por arte real
   é opcional e está documentado em `assets/stations/README.md`.
+
+- **Multimídia e celular, layout adaptativo.** Sem trava de orientação:
+  o layout é escolhido pelo tamanho disponível (`radioLayoutForSize`),
+  não pelo aparelho — celular em pé, celular deitado e multimídia/tela
+  larga têm arrumações próprias (`features/radio/layouts/`), reusando as
+  mesmas peças e o mesmo controller. Girar o aparelho troca o layout
+  sem reiniciar a rádio nem trocar a estação.

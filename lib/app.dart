@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import 'core/theme/vice_theme.dart';
 import 'features/radio/radio_screen.dart';
@@ -12,11 +11,9 @@ class Gta6RadioApp extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // Multimídia é tela larga: paisagem travada.
-    SystemChrome.setPreferredOrientations(const [
-      DeviceOrientation.landscapeLeft,
-      DeviceOrientation.landscapeRight,
-    ]);
+    // Sem trava de orientação: na multimídia fica em paisagem larga,
+    // no celular gira junto com o aparelho (vertical ou horizontal)
+    // e o layout se adapta ao espaço. Ver core/layout/.
     return MaterialApp(
       title: 'GTA 6 Rádio',
       debugShowCheckedModeBanner: false,
