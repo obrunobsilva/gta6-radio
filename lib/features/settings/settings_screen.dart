@@ -200,6 +200,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
+  /// Mensagem do carregamento: fica no cartão das músicas e
+  /// também sobe como SnackBar, para não passar despercebida.
+  void _showImportMessage(String message, {bool failed = false}) {
+    if (!mounted) return;
+    setState(() {
+      _importMessage = message;
+      _importFailed = failed;
+    });
+    ScaffoldMessenger.of(context)
+      ..clearSnackBars()
+      ..showSnackBar(SnackBar(content: Text(message)));
+  }
+
   String _friendlyImportError(Object error) {
     if (error is PlatformException) {
       return 'Não consegui ler o arquivo escolhido. Tente de novo '
@@ -1095,10 +1108,9 @@ class _FolderBrowserPageState extends State<_FolderBrowserPage> {
                               color: _Neutral.text,
                             ),
                           ),
-                          subtitle: isDir
-                              ? null
-                              : FutureBuilder<int>(
-                                  future: (entity as File).length(),
+                          subtitle: entity is File
+                              ? FutureBuilder<int>(
+                                  future: entity.length(),
                                   builder: (context, snapshot) => Text(
                                     snapshot.hasData
                                         ? formatBytes(snapshot.data!)
@@ -1109,12 +1121,13 @@ class _FolderBrowserPageState extends State<_FolderBrowserPage> {
                                       color: _Neutral.faint,
                                     ),
                                   ),
-                                ),
+                                )
+                              : null,
                           onTap: () {
-                            if (isDir) {
-                              _open(entity as Directory);
-                            } else {
-                              Navigator.of(context).pop(entity as File);
+                            if (entity is Directory) {
+                              _open(entity);
+                            } else if (entity is File) {
+                              Navigator.of(context).pop<File>(entity);
                             }
                           },
                         );
