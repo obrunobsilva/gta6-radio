@@ -33,7 +33,7 @@ class RadioHeader extends StatelessWidget {
         0,
       ),
       child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           // Logo do GTA VI (transparente) no topo, sem texto.
           Image.asset(
@@ -44,7 +44,9 @@ class RadioHeader extends StatelessWidget {
               height: compact ? 48 : 80,
             ),
           ),
-          const Spacer(),
+          // Aviso no espação do topo, entre a logo e as
+          // configurações: não ocupa altura da fileira.
+          Expanded(child: _HeaderMessage(controller: controller)),
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
@@ -97,42 +99,46 @@ class RadioHeader extends StatelessWidget {
   }
 }
 
-class RadioErrorBanner extends StatelessWidget {
-  const RadioErrorBanner({
-    super.key,
-    required this.controller,
-    this.compact = false,
-  });
+/// Aviso curto centralizado no topo (ex.: nenhum pacote
+/// configurado). Encurta a mensagem conhecida; as demais vão
+/// como estão, limitadas a 3 linhas.
+class _HeaderMessage extends StatelessWidget {
+  const _HeaderMessage({required this.controller});
 
   final RadioController controller;
-  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final message = controller.errorMessage;
     if (message == null) return const SizedBox.shrink();
+    final text = message.startsWith('Nenhum pacote')
+        ? 'Nenhum pacote de músicas — carregue nas Configurações'
+        : message;
     return Container(
-      margin: EdgeInsets.fromLTRB(20, compact ? 6 : 10, 20, 0),
-      padding: EdgeInsets.symmetric(
-        horizontal: 14,
-        vertical: compact ? 8 : 14,
-      ),
+      margin: const EdgeInsets.symmetric(horizontal: 16),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       decoration: BoxDecoration(
         color: Colors.black.withValues(alpha: 0.55),
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: ViceColors.sunsetOrange),
       ),
       child: Row(
+        mainAxisSize: MainAxisSize.min,
+        mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          const Icon(Icons.info_outline, color: ViceColors.sunsetOrange),
-          const SizedBox(width: 12),
-          Expanded(
+          const Icon(
+            Icons.info_outline,
+            color: ViceColors.sunsetOrange,
+            size: 20,
+          ),
+          const SizedBox(width: 10),
+          Flexible(
             child: Text(
-              message,
-              // Erro longo não pode comer a tela e espremer a fileira.
-              maxLines: compact ? 2 : 3,
+              text,
+              textAlign: TextAlign.center,
+              maxLines: 3,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: compact ? 13.5 : 15),
+              style: const TextStyle(fontSize: 13.5),
             ),
           ),
         ],

@@ -25,19 +25,44 @@ StationCarousel _carousel(_LayoutArgs args) => StationCarousel(
       onStationTap: args.onStationTap,
     );
 
-/// Altura da fileira = lado do cartão quadrado + margens dele,
-/// limitada ao espaço que sobra depois do chrome (cabeçalho,
-/// textos e controles). Sem isso, um Expanded empurra os textos
-/// para junto do player, longe do cartão.
-double _carouselHeight(
-  BoxConstraints constraints,
-  RadioLayoutKind kind, {
-  required double reservedHeight,
-}) {
-  final cardSide =
-      constraints.maxWidth * stationViewportFraction(kind);
-  final available = constraints.maxHeight - reservedHeight;
-  return (cardSide + 20).clamp(0.0, available < 0 ? 0.0 : available);
+/// Fileira em slot flexível: ocupa o espaço que sobra depois do
+/// cabeçalho, banner, textos e controles — medidos pelo Flutter,
+/// sem reserva estimada na mão. Era essa estimativa que estourava
+/// 2px na multimídia com o banner visível; agora, se faltar altura,
+/// quem encolhe é a fileira, nunca a coluna. O cartão encosta na
+/// base do slot para os textos ficarem logo abaixo dele.
+class _CarouselSlot extends StatelessWidget {
+  const _CarouselSlot({
+    required this.args,
+    required this.kind,
+    required this.flex,
+  });
+
+  final _LayoutArgs args;
+  final RadioLayoutKind kind;
+
+  /// Peso do slot frente aos respiros (1 acima, 2 abaixo dos
+  /// textos): alto nas paisagens, onde a altura é o limite.
+  final int flex;
+
+  @override
+  Widget build(BuildContext context) {
+    return Flexible(
+      flex: flex,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // Lado do cartão quadrado + margens verticais dele.
+          final desired =
+              constraints.maxWidth * stationViewportFraction(kind) + 20;
+          final height = desired.clamp(0.0, constraints.maxHeight);
+          return Align(
+            alignment: Alignment.bottomCenter,
+            child: SizedBox(height: height, child: _carousel(args)),
+          );
+        },
+      ),
+    );
+  }
 }
 
 /// Tela larga: fileira em destaque, controles grandes p/ dirigir.
@@ -57,38 +82,26 @@ class WideRadioLayout extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        return Column(
-          children: [
-            RadioHeader(controller: controller),
-            RadioErrorBanner(controller: controller),
-            const Spacer(),
-            SizedBox(
-              height: _carouselHeight(
-                constraints,
-                RadioLayoutKind.wide,
-                // Cabeçalho + textos + controles + respiros.
-                reservedHeight:
-                    300 + (controller.errorMessage == null ? 0 : 58),
-              ),
-              child: _carousel(
-                (
-                  controller: controller,
-                  pageController: pageController,
-                  onPageChanged: onPageChanged,
-                  onStationTap: onStationTap,
-                ),
-              ),
-            ),
-            const SizedBox(height: 14),
-            NowPlaying(controller: controller),
-            const Spacer(flex: 2),
-            PlaybackControls(controller: controller),
-            const SizedBox(height: 18),
-          ],
-        );
-      },
+    return Column(
+      children: [
+        RadioHeader(controller: controller),
+        const Spacer(),
+        _CarouselSlot(
+          kind: RadioLayoutKind.wide,
+          flex: 24,
+          args: (
+            controller: controller,
+            pageController: pageController,
+            onPageChanged: onPageChanged,
+            onStationTap: onStationTap,
+          ),
+        ),
+        const SizedBox(height: 14),
+        NowPlaying(controller: controller),
+        const Spacer(flex: 2),
+        PlaybackControls(controller: controller),
+        const SizedBox(height: 18),
+      ],
     );
   }
 }
@@ -111,46 +124,35 @@ class PortraitRadioLayout extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        return Column(
-          children: [
-            RadioHeader(controller: controller, compact: true),
-            RadioErrorBanner(controller: controller),
-            const Spacer(),
-            SizedBox(
-              height: _carouselHeight(
-                constraints,
-                RadioLayoutKind.portraitPhone,
-                reservedHeight:
-                    260 + (controller.errorMessage == null ? 0 : 58),
-              ),
-              child: _carousel(
-                (
-                  controller: controller,
-                  pageController: pageController,
-                  onPageChanged: onPageChanged,
-                  onStationTap: onStationTap,
-                ),
-              ),
-            ),
-            const SizedBox(height: 14),
-            NowPlaying(
-              controller: controller,
-              stationFontSize: 25,
-              trackFontSize: 18,
-            ),
-            const Spacer(flex: 2),
-            PlaybackControls(
-              controller: controller,
-              playSize: 72,
-              skipSize: 56,
-              spacing: 24,
-            ),
-            const SizedBox(height: 28),
-          ],
-        );
-      },
+    return Column(
+      children: [
+        RadioHeader(controller: controller, compact: true),
+        const Spacer(),
+        _CarouselSlot(
+          kind: RadioLayoutKind.portraitPhone,
+          flex: 6,
+          args: (
+            controller: controller,
+            pageController: pageController,
+            onPageChanged: onPageChanged,
+            onStationTap: onStationTap,
+          ),
+        ),
+        const SizedBox(height: 14),
+        NowPlaying(
+          controller: controller,
+          stationFontSize: 25,
+          trackFontSize: 18,
+        ),
+        const Spacer(flex: 2),
+        PlaybackControls(
+          controller: controller,
+          playSize: 72,
+          skipSize: 56,
+          spacing: 24,
+        ),
+        const SizedBox(height: 28),
+      ],
     );
   }
 }
@@ -174,46 +176,35 @@ class LandscapePhoneRadioLayout extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        return Column(
-          children: [
-            RadioHeader(controller: controller, compact: true),
-            RadioErrorBanner(controller: controller, compact: true),
-            const Spacer(),
-            SizedBox(
-              height: _carouselHeight(
-                constraints,
-                RadioLayoutKind.landscapePhone,
-                reservedHeight:
-                    215 + (controller.errorMessage == null ? 0 : 44),
-              ),
-              child: _carousel(
-                (
-                  controller: controller,
-                  pageController: pageController,
-                  onPageChanged: onPageChanged,
-                  onStationTap: onStationTap,
-                ),
-              ),
-            ),
-            const SizedBox(height: 8),
-            NowPlaying(
-              controller: controller,
-              stationFontSize: 21,
-              trackFontSize: 16,
-            ),
-            const Spacer(flex: 2),
-            PlaybackControls(
-              controller: controller,
-              playSize: 54,
-              skipSize: 44,
-              spacing: 24,
-            ),
-            const SizedBox(height: 10),
-          ],
-        );
-      },
+    return Column(
+      children: [
+        RadioHeader(controller: controller, compact: true),
+        const Spacer(),
+        _CarouselSlot(
+          kind: RadioLayoutKind.landscapePhone,
+          flex: 24,
+          args: (
+            controller: controller,
+            pageController: pageController,
+            onPageChanged: onPageChanged,
+            onStationTap: onStationTap,
+          ),
+        ),
+        const SizedBox(height: 8),
+        NowPlaying(
+          controller: controller,
+          stationFontSize: 21,
+          trackFontSize: 16,
+        ),
+        const Spacer(flex: 2),
+        PlaybackControls(
+          controller: controller,
+          playSize: 54,
+          skipSize: 44,
+          spacing: 24,
+        ),
+        const SizedBox(height: 10),
+      ],
     );
   }
 }
