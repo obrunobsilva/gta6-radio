@@ -682,37 +682,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   Widget _soundCard() {
     return _card([
-      Row(
-        children: [
-          const Icon(Icons.volume_up, color: _Neutral.muted),
-          Expanded(
-            child: Slider(
-              value: settings.volume.clamp(0.0, 1.0),
-              onChanged: (value) async {
-                // Ao vivo, sem gravar a cada tick; grava ao soltar.
-                await controller.updateSettings(
-                  settings.copyWith(volume: value),
-                  persist: false,
-                );
-                if (mounted) setState(() {});
-              },
-              onChangeEnd: (value) async {
-                await controller.updateSettings(
-                  settings.copyWith(volume: value),
-                );
-              },
-            ),
-          ),
-          Text(
-            '${(settings.volume * 100).round()}%',
-            style: const TextStyle(
-              fontFamily: _Neutral.font,
-              fontSize: 16,
-              color: _Neutral.muted,
-            ),
-          ),
-        ],
-      ),
       SwitchListTile(
         contentPadding: EdgeInsets.zero,
         title: const Text(
@@ -723,20 +692,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
         onChanged: (value) async {
           await controller.updateSettings(
             settings.copyWith(tuningNoise: value),
-          );
-          if (mounted) setState(() {});
-        },
-      ),
-      SwitchListTile(
-        contentPadding: EdgeInsets.zero,
-        title: const Text(
-          'Lembrar última estação ao abrir',
-          style: TextStyle(fontFamily: _Neutral.font, fontSize: 19),
-        ),
-        value: settings.rememberLastStation,
-        onChanged: (value) async {
-          await controller.updateSettings(
-            settings.copyWith(rememberLastStation: value),
           );
           if (mounted) setState(() {});
         },

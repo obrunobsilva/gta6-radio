@@ -156,7 +156,7 @@ Nomes com acento vão em UTF-8 e o app lê normalmente.
   `.tar` extraído para dentro do app), estado do pacote,
   substituir e remover.
 - **Estações:** ligar/desligar estações da fileira.
-- **Som:** volume, chiado de sintonia ao trocar, lembrar última estação.
+- **Som:** chiado de sintonia ao trocar. Volume é do dispositivo e o app sempre abre na última estação.
 - **Equalizador:** graves/médios/agudos + presets (Carro, Graves fortes,
   Voz clara, Plano), usando o motor de áudio do Android, sem sair do app.
 

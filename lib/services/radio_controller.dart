@@ -81,7 +81,6 @@ class RadioController extends ChangeNotifier {
     // Estação inicial definida já na abertura: a moldura de seleção
     // aparece de cara, mesmo antes/sem pacote de músicas.
     currentStation = _initialStation();
-    await player.setVolume(settings.volume);
     await equalizer.init(settings.eqGainsDb);
 
     handler.onSkipNext = next;
@@ -122,9 +121,7 @@ class RadioController extends ChangeNotifier {
     _bags.clear();
     _memory.clear();
     if (autoTune) {
-      final wanted = settings.rememberLastStation
-          ? stationById(settings.lastStationId ?? '')
-          : null;
+      final wanted = stationById(settings.lastStationId ?? '');
       final wantedVisible = wanted != null &&
           visibleStations.any((s) => s.id == wanted.id) &&
           trackCountOf(wanted.id) > 0;
@@ -139,11 +136,9 @@ class RadioController extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Última estação (se lembrar e estiver visível) ou a primeira.
+  /// Última estação (se estiver visível) ou a primeira.
   Station _initialStation() {
-    final wanted = settings.rememberLastStation
-        ? stationById(settings.lastStationId ?? '')
-        : null;
+    final wanted = stationById(settings.lastStationId ?? '');
     if (wanted != null && visibleStations.any((s) => s.id == wanted.id)) {
       return wanted;
     }
@@ -307,7 +302,6 @@ class RadioController extends ChangeNotifier {
         next.sourceType != settings.sourceType;
     settings = next;
     if (persist) await _settingsRepo.save(settings);
-    await player.setVolume(settings.volume.clamp(0.0, 1.0));
     await equalizer.applyGains(settings.eqGainsDb);
     notifyListeners();
     if (rescanLibrary || sourceChanged) {

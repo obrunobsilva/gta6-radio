@@ -7,9 +7,7 @@ class SettingsRepository {
   static const _kSourceType = 'source_type';
   static const _kSourcePath = 'source_path';
   static const _kDisabled = 'disabled_stations';
-  static const _kVolume = 'volume';
   static const _kNoise = 'tuning_noise';
-  static const _kRemember = 'remember_last_station';
   static const _kLastStation = 'last_station_id';
   static const _kEqPreset = 'eq_preset';
   static const _kEqGains = 'eq_gains_db';
@@ -28,10 +26,7 @@ class SettingsRepository {
       disabledStationIds: (prefs.getStringList(_kDisabled) ?? const [])
           .where((id) => stationById(id) != null)
           .toSet(),
-      // Clamp: valor fora de 0..1 quebraria o Slider (assertion).
-      volume: (prefs.getDouble(_kVolume) ?? 1.0).clamp(0.0, 1.0),
       tuningNoise: prefs.getBool(_kNoise) ?? true,
-      rememberLastStation: prefs.getBool(_kRemember) ?? true,
       // Última estação fora do catálogo vira null (controller sintoniza
       // a primeira visível com músicas).
       lastStationId: stationById(prefs.getString(_kLastStation) ?? '')?.id,
@@ -59,9 +54,7 @@ class SettingsRepository {
       _kDisabled,
       settings.disabledStationIds.toList(),
     );
-    await prefs.setDouble(_kVolume, settings.volume);
     await prefs.setBool(_kNoise, settings.tuningNoise);
-    await prefs.setBool(_kRemember, settings.rememberLastStation);
     if (settings.lastStationId != null) {
       await prefs.setString(_kLastStation, settings.lastStationId!);
     } else {
