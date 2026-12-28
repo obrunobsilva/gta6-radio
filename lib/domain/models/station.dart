@@ -13,7 +13,6 @@ class Station {
     required this.colorA,
     required this.colorB,
     this.logoAsset,
-    this.isTalk = false,
     this.isSecret = false,
   });
 
@@ -35,10 +34,6 @@ class Station {
 
   /// Logo real opcional em `assets/stations/`. Null = placeholder desenhado.
   final String? logoAsset;
-
-  /// Estação de conversa (talk). Entra no catálogo por autenticidade;
-  /// toca os arquivos que o usuário colocar na pasta, igual às outras.
-  final bool isTalk;
 
   /// Estação secreta/desbloqueável no jogo. Aqui já vem liberada.
   final bool isSecret;

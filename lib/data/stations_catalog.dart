@@ -6,10 +6,11 @@ import '../domain/models/station.dart';
 ///
 /// Lista montada em 28/12/2026 a partir das estações citadas pelo Bruno
 /// (vídeo de referência) + listas públicas pós-lançamento baseadas nos
-/// créditos do jogo (26 estações: 24 de música — incluindo Worldwide FM,
-/// Symphony FM e os DJ mixes DJ Stevie J e Bodega the DJ, adicionados a
-/// pedido do Bruno — e 2 talk; 2 das musicais são secretas). Se aparecer
-/// estação nova, é só adicionar
+/// créditos do jogo (24 estações, todas de música — incluindo Worldwide
+/// FM, Symphony FM e os DJ mixes DJ Stevie J e Bodega the DJ, adicionados
+/// a pedido do Bruno; 2 são secretas. As talk The Wipe e WKTT foram
+/// removidas a pedido dele em 28/12/2026). Se aparecer estação nova, é
+/// só adicionar
 /// uma entrada aqui: o [Station.id] vira o nome da pasta no pacote de
 /// músicas e o resto do app se adapta sozinho.
 ///
@@ -211,24 +212,6 @@ const List<Station> kStations = [
     tagline: 'Direto da bodega',
     colorA: Color(0xFFF83600),
     colorB: Color(0xFFF9D423),
-  ),
-  Station(
-    id: 'the-wipe',
-    name: 'The Wipe',
-    genre: 'Talk / conversa',
-    tagline: 'Conversa fiada de Leonida',
-    colorA: Color(0xFF4568DC),
-    colorB: Color(0xFFB06AB3),
-    isTalk: true,
-  ),
-  Station(
-    id: 'wktt',
-    name: 'WKTT',
-    genre: 'Talk / conversa',
-    tagline: 'A voz do povo (ou não)',
-    colorA: Color(0xFFB24592),
-    colorB: Color(0xFFF15F79),
-    isTalk: true,
   ),
 ];
 

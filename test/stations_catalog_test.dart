@@ -24,7 +24,7 @@ void main() {
       ]) {
         expect(ids, contains(expected), reason: 'faltou $expected');
       }
-      expect(kStations.length, 26);
+      expect(kStations.length, 24);
     });
 
     test('id é slug válido para nome de pasta', () {
@@ -37,6 +37,9 @@ void main() {
     test('stationById encontra e retorna null para desconhecida', () {
       expect(stationById('flash-fm')?.name, 'Flash FM');
       expect(stationById('nao-existe'), isNull);
+      // Talk removidas a pedido do Bruno: id salvo antigo não encontra nada.
+      expect(stationById('the-wipe'), isNull);
+      expect(stationById('wktt'), isNull);
     });
   });
 
