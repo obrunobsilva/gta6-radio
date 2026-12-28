@@ -35,15 +35,8 @@ class RadioHeader extends StatelessWidget {
     shadows: [Shadow(color: Colors.black54, blurRadius: 6)],
   );
 
-  static const _totalStyle = TextStyle(
-    color: Colors.white70,
-    fontSize: 12,
-    shadows: [Shadow(color: Colors.black54, blurRadius: 6)],
-  );
-
   @override
   Widget build(BuildContext context) {
-    final total = controller.library?.totalTracks ?? 0;
     final stretchMessage = portrait && controller.errorMessage != null;
     final logoHeight = compact ? 48.0 : 80.0;
     final gearSize = compact ? 40.0 : 60.0;
@@ -63,7 +56,6 @@ class RadioHeader extends StatelessWidget {
       children: [
         if (!portrait) ...[
           const Text('VICE CITY, LEONIDA', style: _viceStyle),
-          if (total > 0) Text('$total músicas', style: _totalStyle),
           SizedBox(height: compact ? 4 : 8),
         ],
         Material(
@@ -99,11 +91,7 @@ class RadioHeader extends StatelessWidget {
         if (!portrait) {
           final viceWidth =
               _textWidth(context, 'VICE CITY, LEONIDA', _viceStyle);
-          final totalWidth = total > 0
-              ? _textWidth(context, '$total músicas', _totalStyle)
-              : 0.0;
           if (viceWidth > rightWidth) rightWidth = viceWidth;
-          if (totalWidth > rightWidth) rightWidth = totalWidth;
         }
         final side = leftWidth > rightWidth ? leftWidth : rightWidth;
         final reserve = side + (compact ? 8 : 16);
@@ -139,10 +127,8 @@ class RadioHeader extends StatelessWidget {
           ? Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text(
-                  total > 0
-                      ? 'VICE CITY, LEONIDA · $total músicas'
-                      : 'VICE CITY, LEONIDA',
+                const Text(
+                  'VICE CITY, LEONIDA',
                   textAlign: TextAlign.right,
                   style: _viceStyle,
                 ),
