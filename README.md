@@ -156,9 +156,7 @@ Nomes com acento vão em UTF-8 e o app lê normalmente.
   `.tar` extraído para dentro do app), estado do pacote,
   substituir e remover.
 - **Estações:** ligar/desligar estações da fileira.
-- **Som:** volume é do dispositivo, o app sempre abre na última estação
-  e a troca de estação tem chiado de sintonia pré-gerado (leve, sem
-  síntese ao vivo).
+- **Som:** volume é do dispositivo e o app sempre abre na última estação.
 - **Equalizador:** graves/médios/agudos + presets (Carro, Graves fortes,
   Voz clara, Plano), usando o motor de áudio do Android, sem sair do app.
 
@@ -216,7 +214,7 @@ Arquitetura modular e separada — detalhes em
 - `lib/core/` tema Vice City, breakpoints de layout responsivo (celular em pé/deitado, multimídia) + utilidades puras (shuffle, ponto aleatório)
 - `lib/domain/` modelos puros (estação, música, configurações)
 - `lib/data/` catálogo de estações, biblioteca de músicas, leitor ZIP, persistência
-- `lib/services/` controller da rádio, foreground service, equalizador, chiado
+- `lib/services/` controller da rádio, foreground service e equalizador
 - `lib/features/` telas (rádio e configurações) e widgets
 - `test/` testes do shuffle, ponto aleatório, catálogo, leitor ZIP e escolha de layout por tamanho de tela
 
