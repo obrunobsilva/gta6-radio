@@ -315,8 +315,11 @@ class RadioController extends ChangeNotifier {
         duration: memory.duration,
       );
       if (advanced != null) {
-        await _playTrack(memory.track,
-            startAt: advanced, withNoise: withNoise);
+        await _playTrack(
+          memory.track,
+          startAt: advanced,
+          withNoise: withNoise,
+        );
         return;
       }
       // Passou do fim fora dela: próxima do loop, em ponto aleatório.
@@ -361,13 +364,19 @@ class RadioController extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    await _playTrack(track,
-        startAt: fromStart ? Duration.zero : null, withNoise: withNoise);
+    await _playTrack(
+      track,
+      startAt: fromStart ? Duration.zero : null,
+      withNoise: withNoise,
+    );
   }
 
   /// Toca [track]. [startAt] null = ponto aleatório no meio da música.
-  Future<void> _playTrack(TrackRef track,
-      {Duration? startAt, bool withNoise = false}) async {
+  Future<void> _playTrack(
+    TrackRef track, {
+    Duration? startAt,
+    bool withNoise = false,
+  }) async {
     final station = currentStation;
     if (station == null || library == null) return;
     final generation = ++_generation;

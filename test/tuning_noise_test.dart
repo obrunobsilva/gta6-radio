@@ -18,16 +18,20 @@ void main() {
     ];
     final durationMs = samples.length * 1000 ~/ sampleRate;
     expect(durationMs, inInclusiveRange(300, 400));
-    expect(kTuningNoiseDuration.inMilliseconds,
-        closeTo(durationMs, 5));
+    expect(
+      kTuningNoiseDuration.inMilliseconds,
+      closeTo(durationMs, 5),
+    );
 
     int peakOf(List<int> part) =>
         part.map((s) => s.abs()).reduce((a, b) => a > b ? a : b);
     // Começa audível (sem os ~36 ms de silêncio do arquivo original)
     // e resolve no final, sem corte seco em volume alto.
     expect(peakOf(samples.sublist(0, sampleRate ~/ 50)), greaterThan(500));
-    expect(peakOf(samples.sublist(samples.length - sampleRate ~/ 100)),
-        lessThan(peakOf(samples) ~/ 4));
+    expect(
+      peakOf(samples.sublist(samples.length - sampleRate ~/ 100)),
+      lessThan(peakOf(samples) ~/ 4),
+    );
     // Ganho contido: pico abaixo de 0,5 para não gritar sobre a música.
     expect(peakOf(samples), lessThan(16384));
   });

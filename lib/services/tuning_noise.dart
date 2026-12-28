@@ -27,8 +27,10 @@ class TuningNoise {
       final dir = await getTemporaryDirectory();
       // v5: não reaproveitar cache das versões anteriores do chiado.
       final file = File(p.join(dir.path, 'chiado_sintonia_v5.wav'));
-      await file.writeAsBytes(base64Decode(kTuningNoiseWavBase64),
-          flush: true);
+      await file.writeAsBytes(
+        base64Decode(kTuningNoiseWavBase64),
+        flush: true,
+      );
       await _player.setFilePath(file.path);
       await _player.setLoopMode(LoopMode.one);
       _path = file.path;

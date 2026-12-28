@@ -242,60 +242,53 @@ class _SettingsScreenState extends State<SettingsScreen> {
       // Arquivo já em Downloads é lido direto, sem o seletor copiar
       // ~5 GB para o cache (tar + cópia lotava o emulador).
       File? source = await _dataFileInDownloads();
-      if (source == null) try {
-        final result = await FilePicker.platform.pickFiles(
-          dialogTitle: 'Arquivo de data (gta6-radio-data.tar)',
-          type: FileType.custom,
-          allowedExtensions: ['tar', 'zip'],
-          allowMultiple: false,
-          withData: false,
-        );
-        // Cancelar a seleção volta sem aviso, como esperado.
-        if (result == null) return;
-        final picked =
-            result.files.isEmpty ? null : result.files.first;
-        final path = picked?.path;
-        if (path != null && path.isNotEmpty) {
-          final file = File(path);
-          if (await file.exists()) source = file;
-        }
-        // Selecionou, mas o seletor não entregou caminho válido
-        // (cópia para o cache falhou): tenta o arquivo direto da
-        // pasta Downloads antes de desistir.
-        source ??= await _dataFileInDownloads();
-        if (source == null) {
-          _showImportMessage(
-            'Não consegui acessar o arquivo selecionado. Copie o '
-            'gta6-radio-data.tar para a pasta Downloads do aparelho '
-            'e tente de novo.',
-            failed: true,
+      if (source == null) {
+        try {
+          final result = await FilePicker.platform.pickFiles(
+            dialogTitle: 'Arquivo de data (gta6-radio-data.tar)',
+            type: FileType.custom,
+            allowedExtensions: ['tar', 'zip'],
+            allowMultiple: false,
+            withData: false,
           );
-          return;
-        }
-      } catch (_) {
-        // O seletor em si falhou (ex.: sem espaço para copiar o
-        // .tar para o cache): mesma reserva da pasta Downloads.
-        source = await _dataFileInDownloads();
-        if (source == null) {
-          _showImportMessage(
-            'Não consegui abrir o seletor de arquivos. Copie o '
-            'gta6-radio-data.tar para a pasta Downloads do aparelho '
-            'e tente de novo.',
-            failed: true,
-          );
-          return;
+          // Cancelar a seleção volta sem aviso, como esperado.
+          if (result == null) return;
+          final picked =
+              result.files.isEmpty ? null : result.files.first;
+          final path = picked?.path;
+          if (path != null && path.isNotEmpty) {
+            final file = File(path);
+            if (await file.exists()) source = file;
+          }
+          // Selecionou, mas o seletor não entregou caminho válido
+          // (cópia para o cache falhou): tenta o arquivo direto da
+          // pasta Downloads antes de desistir.
+          source ??= await _dataFileInDownloads();
+          if (source == null) {
+            _showImportMessage(
+              'Não consegui acessar o arquivo selecionado. Copie o '
+              'gta6-radio-data.tar para a pasta Downloads do aparelho '
+              'e tente de novo.',
+              failed: true,
+            );
+            return;
+          }
+        } catch (_) {
+          // O seletor em si falhou (ex.: sem espaço para copiar o
+          // .tar para o cache): mesma reserva da pasta Downloads.
+          source = await _dataFileInDownloads();
+          if (source == null) {
+            _showImportMessage(
+              'Não consegui abrir o seletor de arquivos. Copie o '
+              'gta6-radio-data.tar para a pasta Downloads do aparelho '
+              'e tente de novo.',
+              failed: true,
+            );
+            return;
+          }
         }
       }
       final sourceFile = source;
-      if (sourceFile == null) {
-        _showImportMessage(
-          'Não consegui acessar o arquivo selecionado. Copie o '
-          'gta6-radio-data.tar para a pasta Downloads do aparelho '
-          'e tente de novo.',
-          failed: true,
-        );
-        return;
-      }
       if (!mounted) return;
       final size = await sourceFile.length();
       if (!mounted) return;
@@ -645,10 +638,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ],
         ),
         const SizedBox(height: 6),
-        Text(
+        const Text(
           'Guardadas dentro do aplicativo, uma pasta por '
           'estação. O arquivo .tar já pode ser apagado.',
-          style: const TextStyle(
+          style: TextStyle(
             fontFamily: _Neutral.font,
             fontSize: 16,
             color: _Neutral.muted,
