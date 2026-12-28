@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Ícone placeholder: nota musical branca. Trocar pela arte final. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M42,72 L42,34 L76,26 L76,64 C76,70 71,75 65,75 C59,75 54,70 54,64 C54,58 59,53 65,53 C67,53 69,54 71,55 L71,34 L47,39 L47,72 C47,78 42,83 36,83 C30,83 25,78 25,72 C25,66 30,61 36,61 C38,61 40,62 42,63 Z" />
+</vector>

@@ -1,0 +1,47 @@
+# Arquitetura
+
+```
+lib/
+  main.dart                  # sobe player, foreground service e controller
+  app.dart                   # MaterialApp, tema, paisagem travada
+  core/
+    theme/vice_theme.dart    # cores/fontes Vice City
+    utils/shuffle_bag.dart   # loop embaralhado sem repetição seguida
+    utils/tune_point.dart    # ponto aleatório + estação continua tocando
+  domain/models/             # Station, TrackRef, AppSettings (puros)
+  data/
+    stations_catalog.dart    # TODAS as estações (único arquivo p/ adicionar)
+    music_library.dart       # varre pasta/ZIP e organiza por estação
+    zip_stored_reader.dart   # lê ZIP sem compressão sem extrair tudo
+    settings_repository.dart # persistência (shared_preferences)
+  services/
+    radio_controller.dart    # cérebro: sintonia, loop, memória, settings
+    radio_audio_handler.dart # foreground service + notificação de mídia
+    equalizer_service.dart   # equalizador do Android dentro do app
+    tuning_noise.dart        # chiado de sintonia sintetizado
+  features/
+    radio/                   # tela principal + widgets (cartão, fundo)
+    settings/                # tela de configurações
+test/                        # shuffle, ponto aleatório, catálogo, ZIP
+tools/                       # scripts p/ montar o radios.zip (stored)
+```
+
+## Decisões
+
+- **Músicas locais, offline.** Spotify some com catálogo quando o contrato
+  vence; YouTube/YouTube Music precisa de Premium e extrator quebra;
+  servidor em casa exige PC ligado. Local nunca some e nunca quebra.
+- **Um arquivo só.** O pacote é um ZIP **sem compressão** (stored):
+  MP3 já é comprimido, o ZIP só junta ~792 arquivos num cofre só.
+  O app lê o índice do ZIP e copia só a música que vai tocar —
+  troca de estação instantânea, app leve (~30–50 MB), pacote ~4 GB
+  copiado uma única vez para a multimídia. Pasta solta também funciona.
+- **Rádio de verdade, sem opção.** Aleatório e entrar no meio da música
+  não são configurações: são a identidade. Quem quer escolher música
+  usa o Spotify; quem abre este app quer sintonizar e ouvir.
+- **Player separado da tela.** Foreground service (audio_service):
+  home/menu da multimídia sai do app e a rádio continua; reabrir volta
+  para a estação tocando, sem reiniciar.
+- **Sem arte com copyright no APK.** Fundo Vice City e logos são
+  desenhados em código (placeholders temáticos). Trocar por arte real
+  é opcional e está documentado em `assets/stations/README.md`.

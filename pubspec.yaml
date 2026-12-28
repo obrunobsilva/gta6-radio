@@ -1,0 +1,34 @@
+name: gta6_radio
+description: "GTA 6 Rádio para multimídia Android — músicas locais, offline, comportamento de rádio de verdade."
+publish_to: "none"
+version: 0.1.0+1
+
+environment:
+  sdk: ">=3.3.0 <4.0.0"
+  flutter: ">=3.22.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+  # Player de áudio (Android/iOS) com suporte a equalizador do Android.
+  just_audio: ^0.9.40
+  # Foreground service + notificação de mídia: a rádio continua tocando
+  # quando o usuário sai para o menu da multimídia.
+  audio_service: ^0.18.15
+  # Persistência leve de configurações e última estação.
+  shared_preferences: ^2.3.2
+  # Seletor de pasta/arquivo para apontar o pacote de músicas.
+  file_picker: ^8.1.2
+  path_provider: ^2.1.4
+  path: ^1.9.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^4.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    # Logos reais das estações (opcional): ver assets/stations/README.md
+    - assets/stations/

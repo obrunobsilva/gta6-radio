@@ -1,0 +1,30 @@
+# Flutter/Dart
+.dart_tool/
+.packages
+build/
+.pub-cache/
+.pub/
+coverage/
+
+# Android
+android/local.properties
+android/.gradle/
+*.iml
+.idea/
+*.keystore
+key.properties
+
+# MÚSICAS NUNCA SOBEM PRO GIT (pacote local da multimídia)
+*.mp3
+*.m4a
+*.aac
+*.ogg
+*.flac
+*.wav
+radios.zip
+musicas/
+pacote-de-musicas/
+
+# Sistema
+.DS_Store
+Thumbs.db
