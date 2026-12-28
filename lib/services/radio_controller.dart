@@ -186,7 +186,7 @@ class RadioController extends ChangeNotifier {
   }
 
   /// Começou a arrastar a fileira (ou tocar numa vizinha): corta a
-  /// música e o chiado entra na hora, em loop, até a estação
+  /// música e o chiado contínuo entra na hora, até a estação
   /// assentar. Sem chiado disponível, não corta nada — a troca
   /// acontece no assento, como antes.
   void beginStationDrag() {
@@ -251,12 +251,10 @@ class RadioController extends ChangeNotifier {
         return;
       }
       if (advanced > originPosition) await player.seek(advanced);
-      await _noise.waitResolution();
       unawaited(player.play());
-    } else {
-      await _noise.waitResolution();
     }
-    _noise.stopAfterOverlap();
+    // Chiado resolve junto com a música que (re)entra, sem buraco.
+    unawaited(_noise.resolve());
     notifyListeners();
   }
 
@@ -383,7 +381,7 @@ class RadioController extends ChangeNotifier {
     bool stale() =>
         generation != _generation || currentStation?.id != station.id;
     // Com chiado: a estação antiga corta e a música nova carrega
-    // em paralelo, com o chiado em loop por cima — vindo do
+    // em paralelo, com o chiado contínuo por cima — vindo do
     // arrasto ele já está tocando; senão começa aqui. Loop cobre
     // carregamento demorado sem buraco de silêncio.
     final noiseOn = withNoise && _noise.available;
@@ -412,14 +410,12 @@ class RadioController extends ChangeNotifier {
       );
       errorMessage = null;
       notifyListeners();
-      // Música entra junto com a resolução do chiado, com overlap
-      // curto: o chiado só para depois que ela já começou.
-      if (noiseOn) await _noise.waitResolution();
       if (stale()) return;
       // Não aguardar play(): no just_audio o Future só completa ao
       // pausar/terminar; aguardar travaria troca de estação e próxima.
+      // O chiado resolve junto, por cima do começo da música.
       unawaited(player.play());
-      if (noiseOn) _noise.stopAfterOverlap();
+      if (noiseOn) unawaited(_noise.resolve());
     } catch (e) {
       if (stale()) return;
       if (noiseOn) unawaited(_noise.stop());

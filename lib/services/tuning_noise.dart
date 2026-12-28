@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 import 'package:just_audio/just_audio.dart';
 import 'package:path/path.dart' as p;
@@ -8,13 +9,15 @@ import 'package:path_provider/path_provider.dart';
 
 import 'tuning_noise_data.dart';
 
-/// Chiado de sintonia (efeito único aprovado, em base64). Player
-/// próprio sem ativar a sessão de áudio, para não abaixar a música.
-/// Pré-carregado e em loop: durante o arrasto da fileira ele toca
-/// contínuo, sem recarregar o arquivo a cada ciclo.
+/// Chiado de sintonia contínuo (10 s, em base64). Player próprio
+/// sem ativar a sessão de áudio, para não abaixar a música.
+/// Pré-carregado e em loop sem emenda: durante o arrasto da fileira
+/// ele toca contínuo, sem repetição perceptível, e resolve com um
+/// fade rápido quando a música entra.
 class TuningNoise {
   final AudioPlayer _player =
       AudioPlayer(handleAudioSessionActivation: false);
+  final Random _random = Random();
   String? _path;
   bool _looping = false;
   int _session = 0;
@@ -25,8 +28,8 @@ class TuningNoise {
   Future<void> init() async {
     try {
       final dir = await getTemporaryDirectory();
-      // v5: não reaproveitar cache das versões anteriores do chiado.
-      final file = File(p.join(dir.path, 'chiado_sintonia_v5.wav'));
+      // v6: não reaproveitar cache das versões anteriores do chiado.
+      final file = File(p.join(dir.path, 'chiado_sintonia_v6.wav'));
       await file.writeAsBytes(
         base64Decode(kTuningNoiseWavBase64),
         flush: true,
@@ -40,14 +43,19 @@ class TuningNoise {
     }
   }
 
-  /// Começa o chiado em loop (idempotente: arrasto + sintonia
-  /// chamando junto não reinicia nem duplica).
+  /// Começa o chiado contínuo (idempotente: arrasto + sintonia
+  /// chamando junto não reinicia nem duplica). Ponto de partida
+  /// aleatório, para arrastos seguidos não soarem iguais.
   Future<void> startLoop() async {
     if (_path == null || _looping) return;
     _looping = true;
     final session = ++_session;
     try {
-      await _player.seek(Duration.zero);
+      final startMs = _random.nextInt(
+        kTuningNoiseDuration.inMilliseconds - 1000,
+      );
+      await _player.setVolume(1);
+      await _player.seek(Duration(milliseconds: startMs));
       if (!_looping || session != _session) return;
       // Não aguardar play(): o Future só completa ao pausar/terminar.
       unawaited(_player.play());
@@ -56,40 +64,26 @@ class TuningNoise {
     }
   }
 
-  /// Completa no ponto de resolução do ciclo atual (40 ms antes do
-  /// fim): é aí que a música nova entra, por cima do rabo do
-  /// chiado, sem buraco de silêncio.
-  Future<void> waitResolution() async {
-    if (!_looping) return;
-    const overlap = Duration(milliseconds: 40);
-    final target = kTuningNoiseDuration - overlap;
-    var position = _player.position;
-    if (position > kTuningNoiseDuration) {
-      position = Duration(
-        microseconds:
-            position.inMicroseconds % kTuningNoiseDuration.inMicroseconds,
-      );
-    }
-    final wait = position <= target
-        ? target - position
-        : kTuningNoiseDuration - position + target;
-    if (wait > Duration.zero) await Future<void>.delayed(wait);
-  }
-
-  /// Para o chiado depois do overlap com a música que entrou.
-  void stopAfterOverlap() {
+  /// Resolução do chiado: fade de ~45 ms até sumir. Quem chama
+  /// dispara a música junto, então ela entra por cima do rabo do
+  /// chiado, sem buraco de silêncio nem espera de ciclo.
+  Future<void> resolve() async {
     if (!_looping) return;
     _looping = false;
-    final session = _session;
-    unawaited(() async {
-      await Future<void>.delayed(const Duration(milliseconds: 40));
-      // Um arrasto novo nesse meio-tempo assume o chiado: não matar.
+    final session = ++_session;
+    try {
+      const steps = 9;
+      for (var i = 1; i <= steps; i++) {
+        // Um arrasto novo nesse meio-tempo assume o chiado: não matar.
+        if (session != _session || _looping) return;
+        await _player.setVolume(1 - i / steps);
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
       if (session != _session || _looping) return;
-      try {
-        await _player.pause();
-        await _player.seek(Duration.zero);
-      } catch (_) {}
-    }());
+      await _player.pause();
+      await _player.seek(Duration.zero);
+      await _player.setVolume(1);
+    } catch (_) {}
   }
 
   /// Para já (erro, estação sem músicas, cancelamento).
@@ -99,6 +93,7 @@ class TuningNoise {
     try {
       await _player.pause();
       await _player.seek(Duration.zero);
+      await _player.setVolume(1);
     } catch (_) {}
   }
 
