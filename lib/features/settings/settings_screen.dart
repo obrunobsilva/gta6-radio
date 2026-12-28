@@ -6,13 +6,146 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 
-import '../../core/theme/vice_theme.dart';
 import '../../data/package_importer.dart';
 import '../../data/stations_catalog.dart';
 import '../../domain/models/app_settings.dart';
 import '../../domain/models/station.dart';
 import '../../services/radio_controller.dart';
-import '../radio/widgets/vice_background.dart';
+
+
+/// Paleta neutra das Configurações: escuro profissional, sem o
+/// rosa/azul da tela da rádio. Fonte condensada, a mesma dos
+/// nomes de estação/música.
+abstract final class _Neutral {
+  static const background = Color(0xFF121214);
+  static const card = Color(0xFF1C1C1F);
+  static const border = Color(0xFF2E2E33);
+  static const text = Color(0xFFF2F2F2);
+  static const muted = Color(0xFFA8A8AD);
+  static const faint = Color(0xFF7C7C82);
+  static const error = Color(0xFFEF9A9A);
+  static const font = 'sans-serif-condensed';
+}
+
+ThemeData _neutralTheme(BuildContext context) {
+  final base = Theme.of(context);
+  return base.copyWith(
+    scaffoldBackgroundColor: _Neutral.background,
+    colorScheme: base.colorScheme.copyWith(
+      primary: _Neutral.text,
+      onPrimary: _Neutral.background,
+      secondary: _Neutral.muted,
+      surface: _Neutral.card,
+      onSurface: _Neutral.text,
+    ),
+    textTheme: base.textTheme.apply(
+      fontFamily: _Neutral.font,
+      bodyColor: _Neutral.text,
+      displayColor: _Neutral.text,
+    ),
+    iconTheme: const IconThemeData(color: _Neutral.text),
+    sliderTheme: const SliderThemeData(
+      activeTrackColor: _Neutral.text,
+      inactiveTrackColor: _Neutral.border,
+      thumbColor: _Neutral.text,
+      overlayColor: Color(0x22FFFFFF),
+      valueIndicatorColor: _Neutral.card,
+      valueIndicatorTextStyle: TextStyle(
+        fontFamily: _Neutral.font,
+        color: _Neutral.text,
+      ),
+    ),
+    switchTheme: SwitchThemeData(
+      thumbColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.selected)
+            ? _Neutral.background
+            : _Neutral.muted,
+      ),
+      trackColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.selected)
+            ? _Neutral.text
+            : _Neutral.border,
+      ),
+      trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+    ),
+    chipTheme: base.chipTheme.copyWith(
+      backgroundColor: _Neutral.card,
+      selectedColor: _Neutral.text,
+      side: const BorderSide(color: _Neutral.border),
+      labelStyle: const TextStyle(
+        fontFamily: _Neutral.font,
+        fontSize: 16,
+        color: _Neutral.text,
+      ),
+      secondaryLabelStyle: const TextStyle(
+        fontFamily: _Neutral.font,
+        fontSize: 16,
+        fontWeight: FontWeight.w700,
+        color: _Neutral.background,
+      ),
+      showCheckmark: false,
+    ),
+    filledButtonTheme: FilledButtonThemeData(
+      style: FilledButton.styleFrom(
+        backgroundColor: _Neutral.text,
+        foregroundColor: _Neutral.background,
+        textStyle: const TextStyle(
+          fontFamily: _Neutral.font,
+          fontSize: 17,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 0.4,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+        ),
+      ),
+    ),
+    outlinedButtonTheme: OutlinedButtonThemeData(
+      style: OutlinedButton.styleFrom(
+        foregroundColor: _Neutral.text,
+        side: const BorderSide(color: _Neutral.border),
+        textStyle: const TextStyle(
+          fontFamily: _Neutral.font,
+          fontSize: 17,
+          fontWeight: FontWeight.w600,
+          letterSpacing: 0.4,
+        ),
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+        ),
+      ),
+    ),
+    textButtonTheme: TextButtonThemeData(
+      style: TextButton.styleFrom(
+        foregroundColor: _Neutral.text,
+        textStyle: const TextStyle(
+          fontFamily: _Neutral.font,
+          fontSize: 16,
+          fontWeight: FontWeight.w600,
+        ),
+      ),
+    ),
+    dialogTheme: const DialogThemeData(
+      backgroundColor: _Neutral.card,
+      titleTextStyle: TextStyle(
+        fontFamily: _Neutral.font,
+        fontSize: 22,
+        fontWeight: FontWeight.w700,
+        color: _Neutral.text,
+      ),
+      contentTextStyle: TextStyle(
+        fontFamily: _Neutral.font,
+        fontSize: 17,
+        color: _Neutral.muted,
+      ),
+    ),
+    progressIndicatorTheme: const ProgressIndicatorThemeData(
+      color: _Neutral.text,
+      linearTrackColor: _Neutral.border,
+    ),
+    dividerTheme: const DividerThemeData(color: _Neutral.border),
+  );
+}
 
 /// Configurações, responsivas (lista no celular; largura máxima e
 /// estações em duas colunas na tela larga). Aleatório e começar no
@@ -74,7 +207,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     if (!mounted) return;
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => Theme(
+        data: _neutralTheme(context),
+        child: AlertDialog(
         title: const Text('Carregar músicas'),
         content: Text(
           'As músicas (${formatBytes(size)}) serão extraídas para '
@@ -92,6 +227,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: const Text('Carregar'),
           ),
         ],
+        ),
       ),
     );
     if (confirmed != true || !mounted) return;
@@ -154,7 +290,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   Future<void> _removeInternalPackage() async {
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => Theme(
+        data: _neutralTheme(context),
+        child: AlertDialog(
         title: const Text('Remover músicas do app'),
         content: const Text(
           'As músicas guardadas dentro do app serão apagadas. '
@@ -170,6 +308,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             child: const Text('Remover'),
           ),
         ],
+        ),
       ),
     );
     if (confirmed != true || !mounted) return;
@@ -194,9 +333,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: ViceBackground(
-        child: SafeArea(
+    return Theme(
+      data: _neutralTheme(context),
+      child: Scaffold(
+        backgroundColor: _Neutral.background,
+        body: SafeArea(
           child: AnimatedBuilder(
             animation: controller,
             builder: (context, _) {
@@ -239,7 +380,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         IconButton(
           iconSize: 36,
           tooltip: 'Voltar para a rádio',
-          icon: const Icon(Icons.arrow_back, color: Colors.white),
+          icon: const Icon(Icons.arrow_back, color: _Neutral.text),
           onPressed: () => Navigator.of(context).pop(),
         ),
         const SizedBox(width: 8),
@@ -251,10 +392,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
               'CONFIGURAÇÕES',
               maxLines: 1,
               style: TextStyle(
-                fontSize: 26,
-                fontWeight: FontWeight.w900,
-                fontStyle: FontStyle.italic,
-                letterSpacing: 1.2,
+                fontFamily: _Neutral.font,
+                fontSize: 30,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 1.6,
+                color: _Neutral.text,
               ),
             ),
           ),
@@ -269,10 +411,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
       child: Text(
         text.toUpperCase(),
         style: const TextStyle(
-          fontSize: 16,
-          fontWeight: FontWeight.w800,
-          letterSpacing: 1.4,
-          color: ViceColors.neonCyan,
+          fontFamily: _Neutral.font,
+          fontSize: 19,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 1.8,
+          color: _Neutral.text,
         ),
       ),
     );
@@ -282,9 +425,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.45),
-        borderRadius: BorderRadius.circular(18),
-        border: Border.all(color: Colors.white24),
+        color: _Neutral.card,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: _Neutral.border),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -302,10 +445,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
         Text(
           _importMessage!,
           style: TextStyle(
+            fontFamily: _Neutral.font,
             fontSize: 15,
             color: _importFailed
-                ? ViceColors.sunsetOrange
-                : ViceColors.neonCyan,
+                ? _Neutral.error
+                : _Neutral.text,
           ),
         ),
       ],
@@ -314,8 +458,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
         Text(
           controller.errorMessage!,
           style: const TextStyle(
+            fontFamily: _Neutral.font,
             fontSize: 15,
-            color: ViceColors.sunsetOrange,
+            color: _Neutral.error,
           ),
         ),
       ],
@@ -333,15 +478,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
         children: [
           Text(
             'Carregando músicas… $percent%',
-            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+            style: const TextStyle(
+              fontFamily: _Neutral.font,
+              fontSize: 19,
+              fontWeight: FontWeight.w700,
+            ),
           ),
           const SizedBox(height: 12),
           LinearProgressIndicator(
             value: _importProgress,
             minHeight: 10,
             borderRadius: BorderRadius.circular(6),
-            color: ViceColors.neonCyan,
-            backgroundColor: Colors.white24,
+            color: _Neutral.muted,
+            backgroundColor: _Neutral.border,
           ),
           const SizedBox(height: 8),
           Align(
@@ -364,9 +513,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
             icon: const Icon(Icons.download),
             label: const Text('Carregar músicas'),
             style: FilledButton.styleFrom(
-              backgroundColor: ViceColors.sunsetPink,
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
               textStyle: const TextStyle(
+                fontFamily: _Neutral.font,
                 fontSize: 17,
                 fontWeight: FontWeight.w800,
               ),
@@ -377,7 +526,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
             'Escolha o gta6-radio-data.tar (~4 GB): as músicas são '
             'extraídas para dentro do aplicativo. Depois pode '
             'apagar o arquivo .tar sem a rádio parar.',
-            style: TextStyle(fontSize: 15, color: Colors.white70),
+            style: const TextStyle(
+              fontFamily: _Neutral.font,
+              fontSize: 16,
+              color: _Neutral.muted,
+            ),
           ),
         ],
       );
@@ -392,7 +545,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           children: [
             Icon(
               internalInUse ? Icons.check_circle : Icons.inventory_2,
-              color: ViceColors.neonCyan,
+              color: _Neutral.muted,
             ),
             const SizedBox(width: 10),
             Expanded(
@@ -400,6 +553,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 'Músicas dentro do app: ${formatBytes(size)}'
                 '${internalInUse ? ' • em uso' : ' • guardadas'}',
                 style: const TextStyle(
+                  fontFamily: _Neutral.font,
                   fontSize: 17,
                   fontWeight: FontWeight.w700,
                 ),
@@ -416,7 +570,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                   'O arquivo .tar já pode ser apagado.'
               : 'Guardadas dentro do aplicativo, uma pasta por '
                   'estação. O arquivo .tar já pode ser apagado.',
-          style: const TextStyle(fontSize: 15, color: Colors.white70),
+          style: const TextStyle(
+            fontFamily: _Neutral.font,
+            fontSize: 16,
+            color: _Neutral.muted,
+          ),
         ),
         const SizedBox(height: 10),
         Wrap(
@@ -429,7 +587,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 icon: const Icon(Icons.play_arrow),
                 label: const Text('Usar estas músicas'),
                 style: FilledButton.styleFrom(
-                  backgroundColor: ViceColors.sunsetPink,
                   padding:
                       const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
                 ),
@@ -465,12 +622,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
         station.name,
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
-        style: const TextStyle(fontSize: 18),
+        style: const TextStyle(fontFamily: _Neutral.font, fontSize: 19),
       ),
       subtitle: Text(
         '${station.genre} • ${controller.trackCountOf(station.id)} músicas',
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
+        style: const TextStyle(
+          fontFamily: _Neutral.font,
+          fontSize: 15,
+          color: _Neutral.muted,
+        ),
       ),
       value: !settings.disabledStationIds.contains(station.id),
       onChanged: (enabled) async {
@@ -522,7 +684,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return _card([
       Row(
         children: [
-          const Icon(Icons.volume_up, color: Colors.white),
+          const Icon(Icons.volume_up, color: _Neutral.muted),
           Expanded(
             child: Slider(
               value: settings.volume.clamp(0.0, 1.0),
@@ -541,14 +703,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
               },
             ),
           ),
-          Text('${(settings.volume * 100).round()}%'),
+          Text(
+            '${(settings.volume * 100).round()}%',
+            style: const TextStyle(
+              fontFamily: _Neutral.font,
+              fontSize: 16,
+              color: _Neutral.muted,
+            ),
+          ),
         ],
       ),
       SwitchListTile(
         contentPadding: EdgeInsets.zero,
         title: const Text(
           'Chiado de sintonia ao trocar de estação',
-          style: TextStyle(fontSize: 18),
+          style: TextStyle(fontFamily: _Neutral.font, fontSize: 19),
         ),
         value: settings.tuningNoise,
         onChanged: (value) async {
@@ -562,7 +731,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
         contentPadding: EdgeInsets.zero,
         title: const Text(
           'Lembrar última estação ao abrir',
-          style: TextStyle(fontSize: 18),
+          style: TextStyle(fontFamily: _Neutral.font, fontSize: 19),
         ),
         value: settings.rememberLastStation,
         onChanged: (value) async {
@@ -607,6 +776,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
                 labels[i],
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontFamily: _Neutral.font,
+                  fontSize: 16,
+                  color: _Neutral.muted,
+                ),
               ),
             ),
             Expanded(
@@ -639,6 +813,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
               child: Text(
                 '${settings.eqGainsDb[i].toStringAsFixed(1)} dB',
                 textAlign: TextAlign.right,
+                style: const TextStyle(
+                  fontFamily: _Neutral.font,
+                  fontSize: 16,
+                  color: _Neutral.muted,
+                ),
               ),
             ),
           ],
@@ -646,7 +825,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
       const Text(
         'O equalizador usa o motor de áudio do Android, dentro do app. '
         'Ajuste uma vez pro seu carro e esqueça.',
-        style: TextStyle(color: Colors.white60, fontSize: 14),
+        style: TextStyle(
+          fontFamily: _Neutral.font,
+          color: _Neutral.faint,
+          fontSize: 15,
+        ),
       ),
     ]);
   }
