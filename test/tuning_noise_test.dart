@@ -4,7 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:gta6_radio/services/tuning_noise.dart';
 
 void main() {
-  test('chiado curto, sem estalo nas pontas e abaixo da música', () {
+  test('chiado curto, sem estalo nas pontas e bem audível', () {
     for (var seed = 0; seed < 20; seed++) {
       final samples = TuningNoise.synthesize(Random(seed));
       final frames = samples.length ~/ 2;
@@ -19,8 +19,9 @@ void main() {
         peak = max(peak, sample.abs());
         energy += sample * sample;
       }
-      expect(peak, lessThanOrEqualTo(0.33));
-      expect(sqrt(energy / samples.length), greaterThan(0.01));
+      // Pico perto do da música, sem estourar; energia bem audível.
+      expect(peak, inInclusiveRange(0.8, 0.86));
+      expect(sqrt(energy / samples.length), greaterThan(0.03));
     }
   });
 

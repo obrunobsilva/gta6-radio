@@ -30,8 +30,9 @@ class TuningNoise {
       }
       _lastVariant = index;
       await _player.setFilePath(_variants![index]);
-      // Abaixo do volume da música: chiado é fundo, não protagonista.
-      await _player.setVolume(0.55);
+      // Volume cheio: o nível já vem normalizado na síntese, perto
+      // do pico da música para o chiado ser bem audível na troca.
+      await _player.setVolume(1.0);
       unawaited(_player.play());
     } catch (_) {
       // Chiado é enfeite: se falhar, a rádio troca do mesmo jeito.
@@ -43,7 +44,7 @@ class TuningNoise {
     final paths = <String>[];
     for (var v = 0; v < _variantCount; v++) {
       final samples = synthesize(_rng);
-      final file = File(p.join(dir.path, 'chiado_sintonia_$v.wav'));
+      final file = File(p.join(dir.path, 'chiado_sintonia_v2_$v.wav'));
       await file.writeAsBytes(_wavBytes(samples), flush: true);
       paths.add(file.path);
     }
@@ -51,7 +52,8 @@ class TuningNoise {
   }
 
   /// Gera uma variante do chiado: amostras estéreo intercaladas
-  /// (L, R, L, R...) já normalizadas, com pico em ~0,32.
+  /// (L, R, L, R...) já normalizadas, com pico em ~0,85 — perto do
+  /// pico da música, sem estourar.
   static Float64List synthesize(Random rng) {
     final seconds = 0.48 + rng.nextDouble() * 0.2;
     final frames = (_sampleRate * seconds).round();
@@ -136,7 +138,7 @@ class TuningNoise {
     }
 
     if (peak > 0) {
-      final gain = 0.32 / peak;
+      final gain = 0.85 / peak;
       for (var i = 0; i < out.length; i++) {
         out[i] *= gain;
       }
