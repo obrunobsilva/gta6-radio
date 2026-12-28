@@ -64,6 +64,18 @@ class RadioController extends ChangeNotifier {
   /// rápido fazia a música antiga carregar depois e "roubar" a tela.
   int _generation = 0;
 
+  /// Arrasto da fileira em andamento: música cortada e chiado em
+  /// loop desde o início do arrasto, como sintonizar rádio de
+  /// verdade. A origem fica guardada para retomar se ele voltar
+  /// para a mesma estação.
+  bool _dragTuning = false;
+  Station? _dragOriginStation;
+  TrackRef? _dragOriginTrack;
+  bool _dragWasPlaying = false;
+  Duration _dragOriginPosition = Duration.zero;
+  Duration? _dragOriginDuration;
+  DateTime? _dragStartedAt;
+
   /// Estações da fileira (catálogo menos desligadas). Nunca vazia:
   /// persistência corrompida cai para o catálogo inteiro.
   List<Station> get visibleStations {
@@ -88,8 +100,9 @@ class RadioController extends ChangeNotifier {
     handler.onSkipPrevious = previous;
     _playingSub = player.playingStream.listen((_) => notifyListeners());
     _stateSub = player.processingStateStream.listen((state) {
-      if (state == ProcessingState.completed) {
-        // Fim da música: próxima do loop, do começo.
+      if (state == ProcessingState.completed && !_dragTuning) {
+        // Fim da música: próxima do loop, do começo. Durante o
+        // arrasto quem decide é o assento da fileira.
         unawaited(_advance(fromStart: true));
       }
     });
@@ -159,7 +172,11 @@ class RadioController extends ChangeNotifier {
   void _rememberCurrent() {
     final station = currentStation;
     final track = currentTrack;
-    if (station == null || track == null) return;
+    // Sintonia interrompida deixa música da estação antiga na tela:
+    // não gravar essa música como memória da estação nova.
+    if (station == null || track == null || track.stationId != station.id) {
+      return;
+    }
     _memory[station.id] = _StationMemory(
       track: track,
       position: player.position,
@@ -168,17 +185,123 @@ class RadioController extends ChangeNotifier {
     );
   }
 
+  /// Começou a arrastar a fileira (ou tocar numa vizinha): corta a
+  /// música e o chiado entra na hora, em loop, até a estação
+  /// assentar. Sem chiado disponível, não corta nada — a troca
+  /// acontece no assento, como antes.
+  void beginStationDrag() {
+    if (_dragTuning ||
+        currentStation == null ||
+        currentTrack == null ||
+        !_noise.available) {
+      return;
+    }
+    _dragTuning = true;
+    _dragOriginStation = currentStation;
+    _dragOriginTrack = currentTrack;
+    // Chiado tocando = música estava entrando (sintonia anterior
+    // interrompida pelo arrasto), não pausa do usuário.
+    _dragWasPlaying = player.playing || _noise.looping;
+    _dragOriginPosition = player.position;
+    _dragOriginDuration = player.duration;
+    _dragStartedAt = DateTime.now();
+    // Invalida carregamento em curso: quem manda agora é o arrasto.
+    _generation++;
+    _rememberCurrent();
+    unawaited(_noise.startLoop());
+    unawaited(player.pause());
+  }
+
+  /// A fileira assentou em [station]: a música dela entra junto
+  /// com a resolução do chiado. Voltou para a estação de origem,
+  /// retoma a música dela de onde ela "estaria tocando".
+  Future<void> endStationDrag(Station station) async {
+    if (!_dragTuning) {
+      await tune(station);
+      return;
+    }
+    final originStation = _dragOriginStation;
+    final originTrack = _dragOriginTrack;
+    final wasPlaying = _dragWasPlaying;
+    final originPosition = _dragOriginPosition;
+    final originDuration = _dragOriginDuration;
+    final startedAt = _dragStartedAt;
+    _clearDrag();
+    final backToOrigin = originStation != null &&
+        station.id == originStation.id &&
+        currentStation?.id == originStation.id &&
+        currentTrack != null &&
+        currentTrack == originTrack &&
+        currentTrack!.stationId == station.id;
+    if (!backToOrigin) {
+      // force: se o arrasto interrompeu uma sintonia, a estação
+      // atual pode ser a assentada mas a música ainda ser da antiga.
+      await tune(station, noiseAlreadyRunning: true, force: true);
+      return;
+    }
+    if (wasPlaying && startedAt != null) {
+      final advanced = advancedPosition(
+        positionWhenLeft: originPosition,
+        elapsed: DateTime.now().difference(startedAt),
+        duration: originDuration,
+      );
+      if (advanced == null) {
+        // Passou do fim durante o arrasto: próxima do loop.
+        await _advance(fromStart: false, withNoise: true);
+        return;
+      }
+      if (advanced > originPosition) await player.seek(advanced);
+      await _noise.waitResolution();
+      unawaited(player.play());
+    } else {
+      await _noise.waitResolution();
+    }
+    _noise.stopAfterOverlap();
+    notifyListeners();
+  }
+
+  /// Arrasto interrompido sem assento (girar a tela, sair da tela):
+  /// volta para a estação de origem.
+  Future<void> cancelStationDrag() async {
+    final origin = _dragOriginStation;
+    if (!_dragTuning || origin == null) return;
+    await endStationDrag(origin);
+  }
+
+  void _clearDrag() {
+    _dragTuning = false;
+    _dragOriginStation = null;
+    _dragOriginTrack = null;
+    _dragWasPlaying = false;
+    _dragOriginPosition = Duration.zero;
+    _dragOriginDuration = null;
+    _dragStartedAt = null;
+  }
+
   /// Sintoniza: entra em ponto aleatório ou continua de onde a
-  /// estação "estava tocando".
-  Future<void> tune(Station station) async {
-    if (currentStation?.id == station.id && currentTrack != null) return;
+  /// estação "estava tocando". [noiseAlreadyRunning]: o chiado do
+  /// arrasto já está tocando e a música entra na resolução dele.
+  Future<void> tune(
+    Station station, {
+    bool noiseAlreadyRunning = false,
+    bool force = false,
+  }) async {
+    if (!force && currentStation?.id == station.id && currentTrack != null) {
+      return;
+    }
+    // Sintonia de fora durante um arrasto assume o controle.
+    if (_dragTuning && !noiseAlreadyRunning) _clearDrag();
     // Chiado só em troca de verdade: já havia estação tocando e a
     // nova tem músicas (na abertura e ao trocar o pacote, não).
-    final withNoise = currentStation != null &&
-        currentTrack != null &&
-        currentStation!.id != station.id &&
-        trackCountOf(station.id) > 0;
-    _rememberCurrent();
+    final withNoise = noiseAlreadyRunning ||
+        (currentStation != null &&
+            currentTrack != null &&
+            currentStation!.id != station.id &&
+            trackCountOf(station.id) > 0);
+    if (!withNoise && _noise.looping) unawaited(_noise.stop());
+    // Vindo do arrasto, a origem já foi lembrada no início dele —
+    // lembrar de novo apagaria o tempo de arrasto da memória.
+    if (!noiseAlreadyRunning) _rememberCurrent();
     currentStation = station;
     settings = settings.copyWith(lastStationId: station.id);
     unawaited(_settingsRepo.save(settings));
@@ -203,10 +326,14 @@ class RadioController extends ChangeNotifier {
 
   /// Próxima do loop, do começo (pular é ação do usuário; ponto
   /// aleatório é só na sintonia).
-  Future<void> next() => _advance(fromStart: true);
+  Future<void> next() async {
+    if (_dragTuning) return;
+    await _advance(fromStart: true);
+  }
 
   /// Anterior do histórico da estação atual, do começo.
   Future<void> previous() async {
+    if (_dragTuning) return;
     final station = currentStation;
     if (station == null) return;
     while (_history.isNotEmpty &&
@@ -229,6 +356,7 @@ class RadioController extends ChangeNotifier {
     if (track == null) {
       _generation++;
       currentTrack = null;
+      unawaited(_noise.stop());
       await player.stop();
       notifyListeners();
       return;
@@ -245,19 +373,14 @@ class RadioController extends ChangeNotifier {
     final generation = ++_generation;
     bool stale() =>
         generation != _generation || currentStation?.id != station.id;
-    // Com chiado: a estação antiga corta, o chiado começa na hora e
-    // a música nova carrega em paralelo. Se o carregamento demorar
-    // mais que um ciclo, o chiado repete até a música estar pronta,
-    // para nunca sobrar buraco de silêncio entre chiado e música.
-    var loaded = false;
-    Future<void>? noiseCycles;
-    if (withNoise && _noise.available) {
+    // Com chiado: a estação antiga corta e a música nova carrega
+    // em paralelo, com o chiado em loop por cima — vindo do
+    // arrasto ele já está tocando; senão começa aqui. Loop cobre
+    // carregamento demorado sem buraco de silêncio.
+    final noiseOn = withNoise && _noise.available;
+    if (noiseOn && !_noise.looping) {
+      unawaited(_noise.startLoop());
       await player.pause();
-      noiseCycles = () async {
-        while (!loaded && !stale()) {
-          await _noise.playCycle();
-        }
-      }();
     }
     try {
       final path = await library!.playablePath(track);
@@ -280,16 +403,17 @@ class RadioController extends ChangeNotifier {
       );
       errorMessage = null;
       notifyListeners();
-      // Música entra junto com a resolução do chiado.
-      loaded = true;
-      if (noiseCycles != null) await noiseCycles;
+      // Música entra junto com a resolução do chiado, com overlap
+      // curto: o chiado só para depois que ela já começou.
+      if (noiseOn) await _noise.waitResolution();
       if (stale()) return;
       // Não aguardar play(): no just_audio o Future só completa ao
       // pausar/terminar; aguardar travaria troca de estação e próxima.
       unawaited(player.play());
+      if (noiseOn) _noise.stopAfterOverlap();
     } catch (e) {
-      loaded = true;
       if (stale()) return;
+      if (noiseOn) unawaited(_noise.stop());
       errorMessage = _friendlyError(e);
       notifyListeners();
     }
@@ -304,6 +428,7 @@ class RadioController extends ChangeNotifier {
   }
 
   Future<void> togglePlay() async {
+    if (_dragTuning) return;
     if (player.playing) {
       await player.pause();
     } else {

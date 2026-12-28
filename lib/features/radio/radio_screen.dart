@@ -1,3 +1,5 @@
+import 'dart:async';
+
 // material.dart (não material_ui) p/ compatibilidade com Flutter >= 3.27.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -31,8 +33,19 @@ class _RadioScreenState extends State<RadioScreen> {
   /// configurações), a página é reancorada na estação atual.
   String? _stationsSignature;
 
-  /// Reancorar não sintoniza de novo: ignora o onPageChanged do salto.
-  bool _reanchoring = false;
+  /// Arrasto do usuário em andamento: o chiado já começou e a
+  /// sintonia só acontece quando a fileira assentar.
+  bool _userDragging = false;
+
+  /// Rolagem por toque numa vizinha: idem, mas iniciada por toque.
+  /// Scroll programático (reancorar, sincronizar com a estação
+  /// atual) não marca nenhuma das duas e nunca dispara chiado.
+  bool _tapScrolling = false;
+
+  /// Rolagem nossa (sincronizar/reancorar): o fim dela não sintoniza.
+  /// Roda do mouse/trackpad não tem dragDetails, mas também não é
+  /// programática — o assento dela sintoniza sem chiado prévio.
+  bool _programmaticScrolling = false;
 
   RadioController get controller => widget.controller;
 
@@ -45,6 +58,9 @@ class _RadioScreenState extends State<RadioScreen> {
   @override
   void dispose() {
     controller.removeListener(_syncPage);
+    if (_userDragging || _tapScrolling) {
+      unawaited(controller.cancelStationDrag());
+    }
     _pageController?.dispose();
     super.dispose();
   }
@@ -57,11 +73,19 @@ class _RadioScreenState extends State<RadioScreen> {
     if (index < 0) return;
     if (index == _page) return;
     _page = index;
+    // Sincronização programática assume a rolagem: o fim dela não
+    // é assento de toque nem de arrasto.
+    if (!_userDragging) _tapScrolling = false;
     if (_pageController?.hasClients ?? false) {
-      _pageController!.animateToPage(
-        index,
-        duration: const Duration(milliseconds: 350),
-        curve: Curves.easeOut,
+      _programmaticScrolling = true;
+      unawaited(
+        _pageController!
+            .animateToPage(
+              index,
+              duration: const Duration(milliseconds: 350),
+              curve: Curves.easeOut,
+            )
+            .whenComplete(() => _programmaticScrolling = false),
       );
     }
   }
@@ -82,24 +106,71 @@ class _RadioScreenState extends State<RadioScreen> {
     if (old != null) {
       // Não descartar no meio do build: espera o frame terminar.
       WidgetsBinding.instance.addPostFrameCallback((_) => old.dispose());
+      if (_userDragging || _tapScrolling) {
+        // Girar no meio do arrasto mata o gesto: assenta na página
+        // preservada para o chiado não ficar preso em loop.
+        _userDragging = false;
+        _tapScrolling = false;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (!mounted) return;
+          final stations = controller.visibleStations;
+          if (stations.isEmpty) return;
+          final settled = _page.clamp(0, stations.length - 1);
+          unawaited(controller.endStationDrag(stations[settled]));
+        });
+      }
     }
     return created;
   }
 
   void _onPageChanged(int page) {
-    if (_reanchoring) return;
-    final stations = controller.visibleStations;
-    if (page < 0 || page >= stations.length) return;
+    // Só acompanha a página: sintonizar é no assento da fileira,
+    // não ao cruzar metade do caminho durante o arrasto.
     _page = page;
-    controller.tune(stations[page]);
   }
 
   void _onStationTap(int page) {
+    if (page == _page) return;
+    final stations = controller.visibleStations;
+    if (page < 0 || page >= stations.length) return;
+    _tapScrolling = true;
+    if (controller.trackCountOf(stations[page].id) > 0) {
+      controller.beginStationDrag();
+    }
     _pageController?.animateToPage(
       page,
       duration: const Duration(milliseconds: 350),
       curve: Curves.easeOut,
     );
+  }
+
+  /// Chiado desde o início do arrasto; sintonia quando assentar.
+  /// `dragDetails` só vem em gesto do usuário — abertura, reancorar
+  /// e sincronização programática passam direto.
+  bool _onScrollNotification(ScrollNotification notification) {
+    if (notification is ScrollStartNotification &&
+        notification.dragDetails != null) {
+      _userDragging = true;
+      _tapScrolling = false;
+      controller.beginStationDrag();
+    } else if (notification is ScrollEndNotification) {
+      final stations = controller.visibleStations;
+      if (stations.isEmpty) return false;
+      final settled = (_pageController?.page?.round() ?? _page)
+          .clamp(0, stations.length - 1);
+      _page = settled;
+      if (_userDragging || _tapScrolling) {
+        _userDragging = false;
+        _tapScrolling = false;
+        unawaited(controller.endStationDrag(stations[settled]));
+      } else if (!_programmaticScrolling &&
+          stations[settled].id != controller.currentStation?.id) {
+        // Roda do mouse/trackpad: sintoniza no assento, com o
+        // chiado curto da troca (sem arrasto não há chiado prévio).
+        unawaited(controller.tune(stations[settled]));
+      }
+    }
+    return false;
   }
 
   /// Estações ligadas/desligadas mudam o tamanho da fileira e a
@@ -119,9 +190,9 @@ class _RadioScreenState extends State<RadioScreen> {
         : _page.clamp(0, stations.length - 1);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !(_pageController?.hasClients ?? false)) return;
-      _reanchoring = true;
+      _programmaticScrolling = true;
       _pageController!.jumpToPage(_page);
-      _reanchoring = false;
+      scheduleMicrotask(() => _programmaticScrolling = false);
     });
   }
 
@@ -155,31 +226,34 @@ class _RadioScreenState extends State<RadioScreen> {
     if (_pageController == null) _page = initialPage;
     _reanchorIfStationsChanged(stations, initialIndex);
 
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final kind = radioLayoutForSize(constraints.biggest);
-        final pageController = _controllerFor(kind, initialPage);
-        return switch (kind) {
-          RadioLayoutKind.wide => WideRadioLayout(
-              controller: controller,
-              pageController: pageController,
-              onPageChanged: _onPageChanged,
-              onStationTap: _onStationTap,
-            ),
-          RadioLayoutKind.portraitPhone => PortraitRadioLayout(
-              controller: controller,
-              pageController: pageController,
-              onPageChanged: _onPageChanged,
-              onStationTap: _onStationTap,
-            ),
-          RadioLayoutKind.landscapePhone => LandscapePhoneRadioLayout(
-              controller: controller,
-              pageController: pageController,
-              onPageChanged: _onPageChanged,
-              onStationTap: _onStationTap,
-            ),
-        };
-      },
+    return NotificationListener<ScrollNotification>(
+      onNotification: _onScrollNotification,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final kind = radioLayoutForSize(constraints.biggest);
+          final pageController = _controllerFor(kind, initialPage);
+          return switch (kind) {
+            RadioLayoutKind.wide => WideRadioLayout(
+                controller: controller,
+                pageController: pageController,
+                onPageChanged: _onPageChanged,
+                onStationTap: _onStationTap,
+              ),
+            RadioLayoutKind.portraitPhone => PortraitRadioLayout(
+                controller: controller,
+                pageController: pageController,
+                onPageChanged: _onPageChanged,
+                onStationTap: _onStationTap,
+              ),
+            RadioLayoutKind.landscapePhone => LandscapePhoneRadioLayout(
+                controller: controller,
+                pageController: pageController,
+                onPageChanged: _onPageChanged,
+                onStationTap: _onStationTap,
+              ),
+          };
+        },
+      ),
     );
   }
 }
