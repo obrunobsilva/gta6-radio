@@ -141,7 +141,11 @@ class _RadioScreenState extends State<RadioScreen> {
     final stations = controller.visibleStations;
     if (page < 0 || page >= stations.length) return;
     _tapScrolling = true;
-    if (controller.trackCountOf(stations[page].id) > 0) {
+    if (!controller.settings.tuningNoiseEnabled) {
+      // Sem chiado não há pré-carga (cortaria a música tocando):
+      // sintoniza já no toque, sem esperar a animação acabar.
+      unawaited(controller.tune(stations[page]));
+    } else if (controller.trackCountOf(stations[page].id) > 0) {
       controller.beginStationDrag();
       // Carrega durante a animação até a vizinha, não depois dela.
       controller.preloadStation(stations[page]);

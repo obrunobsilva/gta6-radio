@@ -438,12 +438,16 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                     children: [
                       _title(context),
-                      _section('Músicas'),
-                      _sourceCard(),
+                      _section('Som'),
+                      _tuningNoiseCard(),
                       _section('Estações na fileira'),
                       _stationsCard(),
                       _section('Equalizador'),
                       _equalizerCard(),
+                      // Carregar músicas por último: só se entra
+                      // aqui uma vez, na instalação do pacote.
+                      _section('Músicas'),
+                      _sourceCard(),
                     ],
                   ),
                 ),
@@ -684,6 +688,33 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       ],
     );
+  }
+
+  Widget _tuningNoiseCard() {
+    return _card([
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text(
+          'Chiado de sintonia',
+          style: TextStyle(fontFamily: _Neutral.font, fontSize: 19),
+        ),
+        subtitle: const Text(
+          'Chiado de rádio ao arrastar e trocar de estação',
+          style: TextStyle(
+            fontFamily: _Neutral.font,
+            fontSize: 15,
+            color: _Neutral.muted,
+          ),
+        ),
+        value: settings.tuningNoiseEnabled,
+        onChanged: (enabled) async {
+          await controller.updateSettings(
+            settings.copyWith(tuningNoiseEnabled: enabled),
+          );
+          if (mounted) setState(() {});
+        },
+      ),
+    ]);
   }
 
   Widget _stationTile(Station station) {

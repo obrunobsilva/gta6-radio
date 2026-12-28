@@ -10,6 +10,7 @@ class SettingsRepository {
   static const _kLastStation = 'last_station_id';
   static const _kEqPreset = 'eq_preset';
   static const _kEqGains = 'eq_gains_db';
+  static const _kTuningNoise = 'tuning_noise_enabled';
 
   Future<AppSettings> load() async {
     final prefs = await SharedPreferences.getInstance();
@@ -34,6 +35,7 @@ class SettingsRepository {
           : gains
               .map((g) => (double.tryParse(g) ?? 0).clamp(-10.0, 10.0))
               .toList(),
+      tuningNoiseEnabled: prefs.getBool(_kTuningNoise) ?? true,
     );
   }
 
@@ -62,5 +64,6 @@ class SettingsRepository {
       _kEqGains,
       settings.eqGainsDb.map((g) => g.toString()).toList(),
     );
+    await prefs.setBool(_kTuningNoise, settings.tuningNoiseEnabled);
   }
 }

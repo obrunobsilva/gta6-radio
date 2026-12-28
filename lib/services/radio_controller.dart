@@ -219,7 +219,10 @@ class RadioController extends ChangeNotifier {
   /// assentar. Sem chiado disponível, não corta nada — a troca
   /// acontece no assento, como antes.
   void beginStationDrag() {
-    if (_dragTuning ||
+    // Chiado desligado: arrasto não corta a música; a troca
+    // acontece direto no assento, via tune().
+    if (!settings.tuningNoiseEnabled ||
+        _dragTuning ||
         currentStation == null ||
         currentTrack == null ||
         !_noise.available) {
@@ -428,11 +431,12 @@ class RadioController extends ChangeNotifier {
     if (_dragTuning && !noiseAlreadyRunning) _clearDrag();
     // Chiado só em troca de verdade: já havia estação tocando e a
     // nova tem músicas (na abertura e ao trocar o pacote, não).
-    final withNoise = noiseAlreadyRunning ||
-        (currentStation != null &&
-            currentTrack != null &&
-            currentStation!.id != station.id &&
-            trackCountOf(station.id) > 0);
+    final withNoise = settings.tuningNoiseEnabled &&
+        (noiseAlreadyRunning ||
+            (currentStation != null &&
+                currentTrack != null &&
+                currentStation!.id != station.id &&
+                trackCountOf(station.id) > 0));
     if (!withNoise && _noise.looping) unawaited(_noise.stop());
     // Vindo do arrasto, a origem já foi lembrada no início dele —
     // lembrar de novo apagaria o tempo de arrasto da memória.
@@ -560,7 +564,8 @@ class RadioController extends ChangeNotifier {
     // em paralelo, com o chiado contínuo por cima — vindo do
     // arrasto ele já está tocando; senão começa aqui. Loop cobre
     // carregamento demorado sem buraco de silêncio.
-    final noiseOn = withNoise && _noise.available;
+    final noiseOn =
+        withNoise && settings.tuningNoiseEnabled && _noise.available;
     if (noiseOn && !_noise.looping) {
       unawaited(_noise.startLoop());
       await player.pause();
@@ -639,6 +644,9 @@ class RadioController extends ChangeNotifier {
     final sourceChanged = next.sourcePath != settings.sourcePath ||
         next.sourceType != settings.sourceType;
     settings = next;
+    if (!settings.tuningNoiseEnabled && _noise.looping) {
+      unawaited(_noise.stop());
+    }
     if (persist) await _settingsRepo.save(settings);
     await equalizer.applyGains(settings.eqGainsDb);
     notifyListeners();

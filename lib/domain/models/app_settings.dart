@@ -13,6 +13,7 @@ class AppSettings {
     this.lastStationId,
     this.eqPreset = 'Carro',
     this.eqGainsDb = const <double>[0, 0, 0, 0, 0],
+    this.tuningNoiseEnabled = true,
   });
 
   final MusicSourceType sourceType;
@@ -27,6 +28,11 @@ class AppSettings {
 
   final List<double> eqGainsDb;
 
+  /// Chiado de sintonia ao arrastar/trocar de estação. Ligado por
+  /// padrão; desligado, a troca é direta, sem cortar a música no
+  /// arrasto.
+  final bool tuningNoiseEnabled;
+
   AppSettings copyWith({
     MusicSourceType? sourceType,
     String? sourcePath,
@@ -34,6 +40,7 @@ class AppSettings {
     String? lastStationId,
     String? eqPreset,
     List<double>? eqGainsDb,
+    bool? tuningNoiseEnabled,
   }) {
     return AppSettings(
       sourceType: sourceType ?? this.sourceType,
@@ -42,6 +49,7 @@ class AppSettings {
       lastStationId: lastStationId ?? this.lastStationId,
       eqPreset: eqPreset ?? this.eqPreset,
       eqGainsDb: eqGainsDb ?? this.eqGainsDb,
+      tuningNoiseEnabled: tuningNoiseEnabled ?? this.tuningNoiseEnabled,
     );
   }
 }
