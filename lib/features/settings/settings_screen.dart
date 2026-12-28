@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:file_picker/file_picker.dart';
 // material.dart (não material_ui) p/ compatibilidade com Flutter >= 3.27.
 // ignore: deprecated_member_use
@@ -5,6 +7,7 @@ import 'package:flutter/material.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../../core/theme/vice_theme.dart';
+import '../../data/package_importer.dart';
 import '../../data/stations_catalog.dart';
 import '../../domain/models/app_settings.dart';
 import '../../domain/models/station.dart';
@@ -24,7 +27,14 @@ class SettingsScreen extends StatefulWidget {
 }
 
 class _SettingsScreenState extends State<SettingsScreen> {
-  late final TextEditingController _pathController;
+  final PackageImporter _importer = PackageImporter();
+
+  int? _internalSize;
+  bool _importing = false;
+  double _importProgress = 0;
+  bool _cancelImport = false;
+  String? _importMessage;
+  bool _importFailed = false;
 
   RadioController get controller => widget.controller;
   AppSettings get settings => controller.settings;
@@ -32,44 +42,154 @@ class _SettingsScreenState extends State<SettingsScreen> {
   @override
   void initState() {
     super.initState();
-    _pathController = TextEditingController(text: settings.sourcePath);
+    _refreshInternal(cleanStale: true);
   }
 
-  @override
-  void dispose() {
-    _pathController.dispose();
-    super.dispose();
+  Future<void> _refreshInternal({bool cleanStale = false}) async {
+    if (cleanStale) await _importer.cleanStaleTemp();
+    final size = await _importer.internalSize();
+    if (mounted) setState(() => _internalSize = size);
   }
 
-  Future<void> _pickSource() async {
-    // Pacote fora da pasta do app exige acesso aos arquivos; pede
-    // antes de escolher (negado, o seletor ainda abre).
+  Future<void> _requestFilePermissions() async {
     try {
       await Permission.manageExternalStorage.request();
       await Permission.audio.request();
     } catch (_) {
     }
-    String? picked;
-    if (settings.sourceType == MusicSourceType.folder) {
-      picked = await FilePicker.platform.getDirectoryPath(
-        dialogTitle: 'Pasta do pacote de músicas',
+  }
+
+  Future<void> _importPackage() async {
+    await _requestFilePermissions();
+    final result = await FilePicker.platform.pickFiles(
+      dialogTitle: 'Arquivo de data (gta6-radio-data.tar)',
+      type: FileType.custom,
+      allowedExtensions: ['tar', 'zip'],
+    );
+    final files = result?.files ?? const [];
+    final path = files.isEmpty ? null : files.first.path;
+    if (path == null || path.isEmpty || !mounted) return;
+    final source = File(path);
+    final size = await source.exists() ? await source.length() : 0;
+    if (!mounted) return;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Carregar músicas'),
+        content: Text(
+          'As músicas (${formatBytes(size)}) serão extraídas para '
+          'dentro do aplicativo. Depois disso o arquivo .tar pode '
+          'ser apagado sem a rádio parar. A extração pode demorar '
+          'um pouco.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Carregar'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+
+    setState(() {
+      _importing = true;
+      _importProgress = 0;
+      _cancelImport = false;
+      _importMessage = null;
+      _importFailed = false;
+    });
+    try {
+      final internal = await _importer.importPackage(
+        source,
+        stationIds: kStations.map((station) => station.id).toSet(),
+        onProgress: (progress) {
+          if (mounted) setState(() => _importProgress = progress);
+        },
+        isCancelled: () => _cancelImport,
       );
-    } else {
-      final result = await FilePicker.platform.pickFiles(
-        dialogTitle: 'Arquivo ZIP do pacote de músicas',
-        type: FileType.custom,
-        allowedExtensions: ['zip'],
+      await controller.updateSettings(
+        settings.copyWith(
+          sourceType: MusicSourceType.internal,
+          sourcePath: internal.path,
+        ),
+        rescanLibrary: true,
       );
-      final files = result?.files ?? const [];
-      picked = files.isEmpty ? null : files.first.path;
+      if (mounted) {
+        setState(() {
+          _importMessage = 'Músicas carregadas e em uso. '
+              'Pode apagar o arquivo .tar original.';
+          _importFailed = false;
+        });
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() {
+          _importMessage = e.toString().replaceFirst('FormatException: ', '');
+          _importFailed = true;
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _importing = false);
+      await _refreshInternal();
     }
-    if (picked == null || picked.isEmpty) return;
-    _pathController.text = picked;
+  }
+
+  Future<void> _useInternalPackage() async {
+    final internal = await _importer.internalDir();
     await controller.updateSettings(
-      settings.copyWith(sourcePath: picked),
+      settings.copyWith(
+        sourceType: MusicSourceType.internal,
+        sourcePath: internal.path,
+      ),
       rescanLibrary: true,
     );
     if (mounted) setState(() {});
+  }
+
+  Future<void> _removeInternalPackage() async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Remover músicas do app'),
+        content: const Text(
+          'As músicas guardadas dentro do app serão apagadas. '
+          'Para ouvir de novo, carregue o arquivo de data outra vez.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(context).pop(true),
+            child: const Text('Remover'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !mounted) return;
+    await _importer.removeInternal();
+    if (settings.sourceType == MusicSourceType.internal) {
+      await controller.updateSettings(
+        settings.copyWith(
+          sourceType: MusicSourceType.zipFile,
+          sourcePath: '',
+        ),
+        rescanLibrary: true,
+      );
+    }
+    if (mounted) {
+      setState(() {
+        _importMessage = 'Músicas removidas do app.';
+        _importFailed = false;
+      });
+    }
+    await _refreshInternal();
   }
 
   @override
@@ -94,7 +214,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     ),
                     children: [
                       _title(context),
-                      _section('Pacote de músicas'),
+                      _section('Músicas'),
                       _sourceCard(),
                       _section('Estações na fileira'),
                       _stationsCard(),
@@ -174,112 +294,168 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Widget _sourceCard() {
-    final total = controller.library?.totalTracks ?? 0;
+    final internalInUse = settings.sourceType == MusicSourceType.internal;
     return _card([
-      LayoutBuilder(
-        builder: (context, constraints) {
-          // Tela estreita: sem ícone, só texto — senão o segmento estoura.
-          final showIcons = constraints.maxWidth >= 420;
-          return SegmentedButton<MusicSourceType>(
-            segments: [
-              ButtonSegment(
-                value: MusicSourceType.zipFile,
-                icon: showIcons ? const Icon(Icons.folder_zip) : null,
-                label: const Text(
-                  'Arquivo ZIP',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-              ButtonSegment(
-                value: MusicSourceType.folder,
-                icon: showIcons ? const Icon(Icons.folder) : null,
-                label: const Text(
-                  'Pasta',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
-            ],
-            selected: {settings.sourceType},
-            onSelectionChanged: (selection) async {
-              if (selection.first == settings.sourceType) return;
-              // Caminho do outro tipo (ZIP x pasta) não serve: limpa.
-              _pathController.clear();
-              await controller.updateSettings(
-                settings.copyWith(
-                  sourceType: selection.first,
-                  sourcePath: '',
-                ),
-              );
-              if (mounted) setState(() {});
-            },
-          );
-        },
-      ),
-      const SizedBox(height: 16),
-      LayoutBuilder(
-        builder: (context, constraints) {
-          final pathField = TextField(
-            controller: _pathController,
-            style: const TextStyle(fontSize: 16),
-            decoration: InputDecoration(
-              labelText: settings.sourceType == MusicSourceType.zipFile
-                  ? 'Caminho do radios.zip (sem compressão)'
-                  : 'Caminho da pasta de músicas',
-              border: const OutlineInputBorder(),
+      _internalPackageSection(internalInUse),
+      if (_importMessage != null) ...[
+        const SizedBox(height: 12),
+        Text(
+          _importMessage!,
+          style: TextStyle(
+            fontSize: 15,
+            color: _importFailed
+                ? ViceColors.sunsetOrange
+                : ViceColors.neonCyan,
+          ),
+        ),
+      ],
+      if (controller.errorMessage != null && !_importing) ...[
+        const SizedBox(height: 12),
+        Text(
+          controller.errorMessage!,
+          style: const TextStyle(
+            fontSize: 15,
+            color: ViceColors.sunsetOrange,
+          ),
+        ),
+      ],
+    ]);
+  }
+
+  /// Pacote guardado dentro do app: importar, tamanho, substituir
+  /// e remover. É o caminho recomendado — o arquivo solto no
+  /// aparelho pode ser apagado depois da importação.
+  Widget _internalPackageSection(bool internalInUse) {
+    if (_importing) {
+      final percent = (_importProgress * 100).round();
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            'Carregando músicas… $percent%',
+            style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
+          ),
+          const SizedBox(height: 12),
+          LinearProgressIndicator(
+            value: _importProgress,
+            minHeight: 10,
+            borderRadius: BorderRadius.circular(6),
+            color: ViceColors.neonCyan,
+            backgroundColor: Colors.white24,
+          ),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerRight,
+            child: TextButton(
+              onPressed: () => setState(() => _cancelImport = true),
+              child: const Text('Cancelar'),
             ),
-            onSubmitted: (value) async {
-              await controller.updateSettings(
-                settings.copyWith(sourcePath: value.trim()),
-                rescanLibrary: true,
-              );
-              if (mounted) setState(() {});
-            },
-          );
-          final pickButton = FilledButton.icon(
-            onPressed: _pickSource,
-            icon: const Icon(Icons.folder_open),
-            label: const Text('Escolher'),
+          ),
+        ],
+      );
+    }
+    final size = _internalSize;
+    if (size == null) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          FilledButton.icon(
+            onPressed: _importPackage,
+            icon: const Icon(Icons.download),
+            label: const Text('Carregar músicas'),
             style: FilledButton.styleFrom(
               backgroundColor: ViceColors.sunsetPink,
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 18),
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+              textStyle: const TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.w800,
+              ),
             ),
-          );
-          if (constraints.maxWidth < 520) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                pathField,
-                const SizedBox(height: 12),
-                pickButton,
-              ],
-            );
-          }
-          return Row(
-            children: [
-              Expanded(child: pathField),
-              const SizedBox(width: 12),
-              pickButton,
-            ],
-          );
-        },
-      ),
-      const SizedBox(height: 12),
-      Text(
-        controller.errorMessage ??
-            (total > 0
-                ? '$total músicas encontradas no pacote.'
-                : 'Nenhuma música encontrada ainda. '
-                    'Veja no README como montar o pacote.'),
-        style: TextStyle(
-          fontSize: 15,
-          color: controller.errorMessage == null
-              ? Colors.white70
-              : ViceColors.sunsetOrange,
+          ),
+          const SizedBox(height: 10),
+          const Text(
+            'Escolha o gta6-radio-data.tar (~4 GB): as músicas são '
+            'extraídas para dentro do aplicativo. Depois pode '
+            'apagar o arquivo .tar sem a rádio parar.',
+            style: TextStyle(fontSize: 15, color: Colors.white70),
+          ),
+        ],
+      );
+    }
+    final stationsWithMusic = kStations
+        .where((station) => controller.trackCountOf(station.id) > 0)
+        .length;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Icon(
+              internalInUse ? Icons.check_circle : Icons.inventory_2,
+              color: ViceColors.neonCyan,
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Músicas dentro do app: ${formatBytes(size)}'
+                '${internalInUse ? ' • em uso' : ' • guardadas'}',
+                style: const TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
         ),
-      ),
-    ]);
+        const SizedBox(height: 6),
+        Text(
+          internalInUse
+              ? '${controller.library?.totalTracks ?? 0} músicas em '
+                  '$stationsWithMusic estações, guardadas dentro do '
+                  'aplicativo. '
+                  'O arquivo .tar já pode ser apagado.'
+              : 'Guardadas dentro do aplicativo, uma pasta por '
+                  'estação. O arquivo .tar já pode ser apagado.',
+          style: const TextStyle(fontSize: 15, color: Colors.white70),
+        ),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 10,
+          runSpacing: 8,
+          children: [
+            if (!internalInUse)
+              FilledButton.icon(
+                onPressed: _useInternalPackage,
+                icon: const Icon(Icons.play_arrow),
+                label: const Text('Usar estas músicas'),
+                style: FilledButton.styleFrom(
+                  backgroundColor: ViceColors.sunsetPink,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+                ),
+              ),
+            OutlinedButton.icon(
+              onPressed: _importPackage,
+              icon: const Icon(Icons.swap_horiz),
+              label: const Text('Substituir'),
+              style: OutlinedButton.styleFrom(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+              ),
+            ),
+            OutlinedButton.icon(
+              onPressed: _removeInternalPackage,
+              icon: const Icon(Icons.delete_outline),
+              label: const Text('Remover'),
+              style: OutlinedButton.styleFrom(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
   }
 
   Widget _stationTile(Station station) {

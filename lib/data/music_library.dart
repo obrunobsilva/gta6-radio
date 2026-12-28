@@ -5,6 +5,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../domain/models/app_settings.dart';
 import '../domain/models/track_ref.dart';
+import 'tar_reader.dart';
 import 'zip_stored_reader.dart';
 
 const Set<String> kAudioExtensions = {
@@ -30,7 +31,9 @@ class MusicLibrary {
   final Set<String> _stationIds;
 
   ZipStoredReader? _zipReader;
+  TarReader? _tarReader;
   final Map<String, ZipEntryInfo> _zipEntriesByName = {};
+  final Map<String, TarEntryInfo> _tarEntriesByName = {};
 
   final Map<String, List<TrackRef>> tracksByStation = {};
 
@@ -45,16 +48,20 @@ class MusicLibrary {
   Future<void> scan() async {
     tracksByStation.clear();
     _zipEntriesByName.clear();
+    _tarEntriesByName.clear();
+    _zipReader = null;
+    _tarReader = null;
     if (settings.sourcePath.trim().isEmpty) {
       throw const FormatException(
         'Nenhum pacote de músicas configurado. '
-        'Vá em Configurações e aponte a pasta ou o arquivo ZIP.',
+        'Vá em Configurações e importe o pacote de músicas.',
       );
     }
-    if (settings.sourceType == MusicSourceType.folder) {
+    if (settings.sourceType != MusicSourceType.zipFile) {
+      // Pasta externa ou músicas extraídas dentro do app.
       await _scanFolder(Directory(settings.sourcePath));
     } else {
-      await _scanZip(File(settings.sourcePath));
+      await _scanPackage(File(settings.sourcePath));
     }
   }
 
@@ -79,27 +86,43 @@ class MusicLibrary {
     _sortAll();
   }
 
-  Future<void> _scanZip(File zipFile) async {
-    if (!await zipFile.exists()) {
-      throw FormatException('Arquivo ZIP não encontrado: ${zipFile.path}');
+  /// Pacote em arquivo: ZIP stored ou TAR, detectado pelo
+  /// conteúdo — extensão .tar com ZIP dentro (e vice-versa) funciona.
+  Future<void> _scanPackage(File packageFile) async {
+    if (!await packageFile.exists()) {
+      throw FormatException('Pacote não encontrado: ${packageFile.path}');
     }
-    _zipReader = ZipStoredReader(zipFile);
-    final entries = await _zipReader!.entries();
-    for (final entry in entries) {
-      if (!_isAudio(entry.name)) continue;
-      final stationId = _stationIdOf(entry.name);
-      if (stationId == null) continue;
-      _zipEntriesByName[entry.name] = entry;
-      tracksByStation.putIfAbsent(stationId, () => []).add(
-            TrackRef(
-              stationId: stationId,
-              title: prettyTrackTitle(entry.name),
-              source: TrackSource.zipEntry,
-              location: entry.name,
-            ),
-          );
+    if (await TarReader.looksLikeTar(packageFile)) {
+      _tarReader = TarReader(packageFile);
+      for (final entry in await _tarReader!.entries()) {
+        _addPackageTrack(entry.name, () {
+          _tarEntriesByName[entry.name] = entry;
+        });
+      }
+    } else {
+      _zipReader = ZipStoredReader(packageFile);
+      for (final entry in await _zipReader!.entries()) {
+        _addPackageTrack(entry.name, () {
+          _zipEntriesByName[entry.name] = entry;
+        });
+      }
     }
     _sortAll();
+  }
+
+  void _addPackageTrack(String entryName, void Function() register) {
+    if (!_isAudio(entryName)) return;
+    final stationId = _stationIdOf(entryName);
+    if (stationId == null) return;
+    register();
+    tracksByStation.putIfAbsent(stationId, () => []).add(
+          TrackRef(
+            stationId: stationId,
+            title: prettyTrackTitle(entryName),
+            source: TrackSource.zipEntry,
+            location: entryName,
+          ),
+        );
   }
 
   /// Estação do caminho, se conhecida. Aceita um nível extra de raiz
@@ -133,16 +156,23 @@ class MusicLibrary {
   /// arquivo ainda em leitura ao trocar de estação rápido.
   Future<String> playablePath(TrackRef track) async {
     if (track.source == TrackSource.file) return track.location;
-    final entry = _zipEntriesByName[track.location];
-    if (entry == null || _zipReader == null) {
-      throw FormatException('Música não encontrada no ZIP: ${track.location}');
+    final zipEntry = _zipEntriesByName[track.location];
+    final tarEntry = _tarEntriesByName[track.location];
+    if (zipEntry == null && tarEntry == null) {
+      throw FormatException(
+        'Música não encontrada no pacote: ${track.location}',
+      );
     }
     final cacheDir = await getTemporaryDirectory();
     final ext = p.extension(track.location).toLowerCase();
     final stamp = '${DateTime.now().microsecondsSinceEpoch}_${_extractCounter++}';
     final destination =
         File(p.join(cacheDir.path, 'tocando_$stamp$ext'));
-    await _zipReader!.extractEntry(entry, destination);
+    if (tarEntry != null && _tarReader != null) {
+      await _tarReader!.extractEntry(tarEntry, destination);
+    } else {
+      await _zipReader!.extractEntry(zipEntry!, destination);
+    }
     _cleanOldExtracts(cacheDir, keep: destination.path);
     return destination.path;
   }

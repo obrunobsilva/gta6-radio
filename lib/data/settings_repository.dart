@@ -18,9 +18,11 @@ class SettingsRepository {
     final prefs = await SharedPreferences.getInstance();
     final gains = prefs.getStringList(_kEqGains);
     return AppSettings(
-      sourceType: prefs.getString(_kSourceType) == 'folder'
-          ? MusicSourceType.folder
-          : MusicSourceType.zipFile,
+      sourceType: switch (prefs.getString(_kSourceType)) {
+        'folder' => MusicSourceType.folder,
+        'internal' => MusicSourceType.internal,
+        _ => MusicSourceType.zipFile,
+      },
       sourcePath: prefs.getString(_kSourcePath) ?? '',
       // Id de estação fora do catálogo não pode travar fileira/settings.
       disabledStationIds: (prefs.getStringList(_kDisabled) ?? const [])
@@ -46,7 +48,11 @@ class SettingsRepository {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(
       _kSourceType,
-      settings.sourceType == MusicSourceType.folder ? 'folder' : 'zip',
+      switch (settings.sourceType) {
+        MusicSourceType.folder => 'folder',
+        MusicSourceType.internal => 'internal',
+        MusicSourceType.zipFile => 'zip',
+      },
     );
     await prefs.setString(_kSourcePath, settings.sourcePath);
     await prefs.setStringList(

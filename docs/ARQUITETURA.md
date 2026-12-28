@@ -12,8 +12,10 @@ lib/
   domain/models/             # Station, TrackRef, AppSettings (puros)
   data/
     stations_catalog.dart    # TODAS as estações (único arquivo p/ adicionar)
-    music_library.dart       # varre pasta/ZIP e organiza por estação
-    zip_stored_reader.dart   # lê ZIP sem compressão sem extrair tudo
+    music_library.dart       # varre as músicas e organiza por estação
+    package_importer.dart    # extrai o data (.tar) para dentro do app
+    tar_reader.dart          # lê TAR sem compressão (arquivo de data)
+    zip_stored_reader.dart   # lê ZIP sem compressão (data em ZIP)
     settings_repository.dart # persistência (shared_preferences)
   services/
     radio_controller.dart    # cérebro: sintonia, loop, memória, settings
@@ -23,8 +25,8 @@ lib/
   features/
     radio/                   # tela principal, layouts por breakpoint e widgets
     settings/                # tela de configurações
-test/                        # shuffle, ponto aleatório, catálogo, ZIP, layout
-tools/                       # scripts p/ montar o radios.zip (stored)
+test/                        # shuffle, ponto aleatório, catálogo, data, layout
+tools/                       # scripts p/ montar o gta6-radio-data.tar
 ```
 
 ## Decisões
@@ -32,11 +34,12 @@ tools/                       # scripts p/ montar o radios.zip (stored)
 - **Músicas locais, offline.** Spotify some com catálogo quando o contrato
   vence; YouTube/YouTube Music precisa de Premium e extrator quebra;
   servidor em casa exige PC ligado. Local nunca some e nunca quebra.
-- **Um arquivo só.** O pacote é um ZIP **sem compressão** (stored):
-  MP3 já é comprimido, o ZIP só junta ~792 arquivos num cofre só.
-  O app lê o índice do ZIP e copia só a música que vai tocar —
-  troca de estação instantânea, app leve (~30–50 MB), pacote ~4 GB
-  copiado uma única vez para a multimídia. Pasta solta também funciona.
+- **APK + data, igual aos jogos.** As músicas vão num arquivo de
+  data `gta6-radio-data.tar` (TAR sem compressão, ~4 GB). Em
+  Configurações, **Carregar músicas** extrai o data para o
+  armazenamento interno do app, uma pasta por estação, com
+  progresso, checagem de espaço e ativação só no fim — depois o
+  `.tar` pode ser apagado. Nada de depender de arquivo solto.
 - **Rádio de verdade, sem opção.** Aleatório e entrar no meio da música
   não são configurações: são a identidade. Quem quer escolher música
   usa o Spotify; quem abre este app quer sintonizar e ouvir.

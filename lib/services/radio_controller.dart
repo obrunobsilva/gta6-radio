@@ -78,6 +78,9 @@ class RadioController extends ChangeNotifier {
 
   Future<void> init() async {
     settings = await _settingsRepo.load();
+    // Estação inicial definida já na abertura: a moldura de seleção
+    // aparece de cara, mesmo antes/sem pacote de músicas.
+    currentStation = _initialStation();
     await player.setVolume(settings.volume);
     await equalizer.init(settings.eqGainsDb);
 
@@ -107,6 +110,12 @@ class RadioController extends ChangeNotifier {
       await library!.scan();
     } catch (e) {
       errorMessage = _friendlyError(e);
+      // Sem pacote válido a fileira continua com uma estação
+      // selecionada (moldura visível), não fica órfã.
+      if (currentStation == null ||
+          !visibleStations.any((s) => s.id == currentStation!.id)) {
+        currentStation = _initialStation();
+      }
       notifyListeners();
       return;
     }
@@ -128,6 +137,17 @@ class RadioController extends ChangeNotifier {
       await tune(target, playNoise: false);
     }
     notifyListeners();
+  }
+
+  /// Última estação (se lembrar e estiver visível) ou a primeira.
+  Station _initialStation() {
+    final wanted = settings.rememberLastStation
+        ? stationById(settings.lastStationId ?? '')
+        : null;
+    if (wanted != null && visibleStations.any((s) => s.id == wanted.id)) {
+      return wanted;
+    }
+    return visibleStations.first;
   }
 
   ShuffleBag<TrackRef> _bagFor(String stationId) {

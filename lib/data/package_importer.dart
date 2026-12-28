@@ -1,0 +1,296 @@
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+
+import 'music_library.dart' show kAudioExtensions;
+import 'tar_reader.dart';
+import 'zip_stored_reader.dart';
+
+/// Importação do arquivo de data para dentro do app.
+///
+/// Igual aos jogos com APK + data: o `gta6-radio-data.tar` é
+/// extraído para o armazenamento interno do aplicativo, uma pasta
+/// por estação, e o arquivo original pode ser apagado depois —
+/// nada de depender de arquivo solto que alguém exclui por engano.
+///
+/// A extração vai para uma pasta temporária e só vira a oficial
+/// no fim: importação interrompida nunca deixa a rádio quebrada,
+/// e o pacote anterior continua valendo até a troca concluir.
+class PackageImporter {
+  PackageImporter({
+    Directory? baseDirOverride,
+    Future<int?> Function()? freeBytesProvider,
+  })  : _baseDirOverride = baseDirOverride,
+        _freeBytesProvider = freeBytesProvider;
+
+  final Directory? _baseDirOverride;
+  final Future<int?> Function()? _freeBytesProvider;
+
+  static const _channel = MethodChannel('gta6_radio/storage');
+
+  /// Margem além do tamanho extraído: a pasta nova convive com a
+  /// anterior até a ativação.
+  static const _marginBytes = 32 * 1024 * 1024;
+
+  Future<Directory> _baseDir() async {
+    final override = _baseDirOverride;
+    if (override != null) return override;
+    final support = await getApplicationSupportDirectory();
+    return Directory(p.join(support.path, 'pacote'));
+  }
+
+  /// Pasta interna com as músicas extraídas, por estação.
+  Future<Directory> internalDir() async =>
+      Directory(p.join((await _baseDir()).path, 'musicas'));
+
+  Future<Directory> _tempDir() async =>
+      Directory(p.join((await _baseDir()).path, 'musicas.importando'));
+
+  Future<Directory> _backupDir() async =>
+      Directory(p.join((await _baseDir()).path, 'musicas.anterior'));
+
+  /// Tamanho total das músicas dentro do app, ou null se o data
+  /// ainda não foi importado.
+  Future<int?> internalSize() async {
+    final dir = await internalDir();
+    if (!await dir.exists()) return null;
+    var total = 0;
+    var files = 0;
+    await for (final entity in dir.list(recursive: true)) {
+      if (entity is File) {
+        total += await entity.length();
+        files++;
+      }
+    }
+    return files == 0 ? null : total;
+  }
+
+  /// Limpa resto de importação interrompida e recupera a pasta
+  /// oficial se o app fechou no meio da troca.
+  Future<void> cleanStaleTemp() async {
+    try {
+      final temp = await _tempDir();
+      if (await temp.exists()) await temp.delete(recursive: true);
+      final official = await internalDir();
+      final backup = await _backupDir();
+      if (await backup.exists()) {
+        if (await official.exists()) {
+          await backup.delete(recursive: true);
+        } else {
+          await backup.rename(official.path);
+        }
+      }
+    } catch (_) {
+      // Best-effort: resto órfão não afeta a rádio.
+    }
+  }
+
+  Future<void> removeInternal() async {
+    for (final dir in [
+      await internalDir(),
+      await _tempDir(),
+      await _backupDir(),
+    ]) {
+      if (await dir.exists()) await dir.delete(recursive: true);
+    }
+  }
+
+  /// Espaço livre no armazenamento interno; null se a plataforma
+  /// não souber informar (a extração tenta mesmo assim e o erro
+  /// de escrita é tratado).
+  Future<int?> freeBytes() async {
+    final provider = _freeBytesProvider;
+    if (provider != null) return provider();
+    try {
+      return await _channel.invokeMethod<int>('freeBytes');
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// Músicas válidas do arquivo de data (TAR sem compressão ou
+  /// ZIP stored, detectado pelo conteúdo). Lança [FormatException]
+  /// com mensagem exibível se o arquivo não servir.
+  static Future<List<_DataEntry>> _readEntries(
+    File file,
+    Set<String> stationIds,
+  ) async {
+    if (!await file.exists()) {
+      throw const FormatException('Arquivo não encontrado.');
+    }
+    final entries = <_DataEntry>[];
+    void consider(
+      String name,
+      int size,
+      int method,
+      Future<void> Function(File) extract,
+    ) {
+      if (!kAudioExtensions.contains(p.extension(name).toLowerCase())) {
+        return;
+      }
+      final relative = _stationRelativePath(name, stationIds);
+      if (relative == null) return;
+      if (method != 0) {
+        throw const FormatException(
+          'O pacote está comprimido. O arquivo de data precisa ser '
+          'TAR sem compressão — monte de novo com o script do kit.',
+        );
+      }
+      entries.add(
+        _DataEntry(relativePath: relative, size: size, extract: extract),
+      );
+    }
+
+    if (await TarReader.looksLikeTar(file)) {
+      final reader = TarReader(file);
+      for (final entry in await reader.entries()) {
+        consider(entry.name, entry.size, 0, (destination) async {
+          await reader.extractEntry(entry, destination);
+        });
+      }
+    } else {
+      final reader = ZipStoredReader(file);
+      for (final entry in await reader.entries()) {
+        consider(entry.name, entry.compressedSize, entry.method,
+            (destination) async {
+          await reader.extractEntry(entry, destination);
+        });
+      }
+    }
+    if (entries.isEmpty) {
+      throw const FormatException(
+        'Nenhuma música de estação encontrada nesse arquivo. '
+        'Confira se é o gta6-radio-data.tar montado pelo kit.',
+      );
+    }
+    return entries;
+  }
+
+  /// Caminho dentro da pasta interna (`flash-fm/Artista - Musica.mp3`),
+  /// ou null se a entrada não é de estação conhecida. Aceita um
+  /// nível extra de raiz e ignora maiúsculas; `..` nunca escapa.
+  static String? _stationRelativePath(String name, Set<String> stationIds) {
+    final parts = name
+        .replaceAll('\\', '/')
+        .split('/')
+        .where((part) => part.isNotEmpty && part != '.' && part != '..')
+        .toList();
+    if (parts.length < 2) return null;
+    if (stationIds.contains(parts[0].toLowerCase())) {
+      return p.joinAll([parts[0].toLowerCase(), ...parts.skip(1)]);
+    }
+    if (parts.length >= 3 && stationIds.contains(parts[1].toLowerCase())) {
+      return p.joinAll([parts[1].toLowerCase(), ...parts.skip(2)]);
+    }
+    return null;
+  }
+
+  /// Extrai o arquivo de data [source] para dentro do app e
+  /// retorna a pasta interna já ativada. [onProgress] recebe
+  /// 0..1; [isCancelled] cancela no meio sem quebrar nada.
+  Future<Directory> importPackage(
+    File source, {
+    required Set<String> stationIds,
+    void Function(double progress)? onProgress,
+    bool Function()? isCancelled,
+  }) async {
+    // Valida antes de extrair ~4 GB à toa.
+    final entries = await _readEntries(source, stationIds);
+    final total = entries.fold<int>(0, (sum, entry) => sum + entry.size);
+
+    final free = await freeBytes();
+    if (free != null && free < total + _marginBytes) {
+      throw FormatException(
+        'Espaço insuficiente: as músicas ocupam ${formatBytes(total)} '
+        'e só há ${formatBytes(free)} livres no aparelho. '
+        'Libere espaço e tente de novo.',
+      );
+    }
+
+    final base = await _baseDir();
+    await base.create(recursive: true);
+    final temp = await _tempDir();
+    if (await temp.exists()) await temp.delete(recursive: true);
+    await temp.create(recursive: true);
+
+    try {
+      var extracted = 0;
+      var lastPercent = -1;
+      for (final entry in entries) {
+        if (isCancelled?.call() ?? false) {
+          throw const FormatException('Importação cancelada.');
+        }
+        final destination = File(p.join(temp.path, entry.relativePath));
+        await destination.parent.create(recursive: true);
+        await entry.extract(destination);
+        if (await destination.length() != entry.size) {
+          throw const FormatException(
+            'Uma música saiu incompleta na extração. '
+            'Tente importar de novo.',
+          );
+        }
+        extracted += entry.size;
+        final percent = total == 0 ? 100 : (extracted * 100) ~/ total;
+        if (percent != lastPercent) {
+          lastPercent = percent;
+          onProgress?.call(total == 0 ? 1 : extracted / total);
+        }
+      }
+    } catch (_) {
+      if (await temp.exists()) await temp.delete(recursive: true);
+      rethrow;
+    }
+
+    await _activate(temp, await internalDir());
+    onProgress?.call(1);
+    return internalDir();
+  }
+
+  /// Troca a pasta oficial pela recém-extraída, restaurando a
+  /// anterior se algo falhar no meio da troca.
+  Future<void> _activate(Directory temp, Directory official) async {
+    final backup = await _backupDir();
+    if (await backup.exists()) await backup.delete(recursive: true);
+    final hadPrevious = await official.exists();
+    if (hadPrevious) await official.rename(backup.path);
+    try {
+      await temp.rename(official.path);
+    } catch (_) {
+      if (hadPrevious && await backup.exists()) {
+        await backup.rename(official.path);
+      }
+      rethrow;
+    }
+    if (await backup.exists()) await backup.delete(recursive: true);
+  }
+}
+
+class _DataEntry {
+  const _DataEntry({
+    required this.relativePath,
+    required this.size,
+    required this.extract,
+  });
+
+  final String relativePath;
+  final int size;
+  final Future<void> Function(File destination) extract;
+}
+
+/// Tamanho legível: 850 MB, 4,1 GB (vírgula, padrão daqui).
+String formatBytes(int bytes) {
+  if (bytes < 1024) return '$bytes B';
+  const units = ['KB', 'MB', 'GB', 'TB'];
+  var value = bytes / 1024;
+  var unit = 0;
+  while (value >= 1024 && unit < units.length - 1) {
+    value /= 1024;
+    unit++;
+  }
+  final text = value >= 100
+      ? value.toStringAsFixed(0)
+      : value.toStringAsFixed(1).replaceAll('.', ',');
+  return '$text ${units[unit]}';
+}

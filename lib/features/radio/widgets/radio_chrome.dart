@@ -240,7 +240,7 @@ class NowPlaying extends StatelessWidget {
           ),
           Text(
             track == null
-                ? 'CONFIGURE O PACOTE EM SETTINGS'
+                ? 'CARREGUE AS MÚSICAS NAS CONFIGURAÇÕES'
                 : track.artist.toUpperCase(),
             textAlign: textAlign,
             maxLines: 1,

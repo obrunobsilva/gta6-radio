@@ -1,4 +1,6 @@
-enum MusicSourceType { folder, zipFile }
+/// Fonte das músicas. [internal] é a cópia importada para dentro do
+/// app (recomendada); ZIP/pasta externos seguem como alternativa.
+enum MusicSourceType { folder, zipFile, internal }
 
 /// Configurações persistidas. Aleatório e começar no meio da música
 /// não são opções: são a identidade do app, sem desligar.

@@ -42,22 +42,29 @@ dentro da VCRR, então as músicas deles ficam na pasta `vcrr/`).
 Logos por enquanto são placeholders temáticos desenhados no app.
 Para usar os logos reais: `assets/stations/README.md`.
 
-## O pacote de músicas (um arquivo só)
+## O arquivo de data (APK + data, igual aos jogos)
 
-O app é leve (~30–50 MB). As músicas moram num pacote separado,
-copiado **uma única vez** para a multimídia:
+O app é leve (~30–50 MB). As músicas moram num arquivo de data
+separado, o **`gta6-radio-data.tar`** (TAR sem compressão, uma
+pasta por estação), importado **uma única vez**:
 
-- **Opção A — arquivo ZIP (recomendada):** um `radios.zip` **sem
-  compressão** (stored), com uma pasta por estação dentro.
-  O app lê as músicas de dentro dele sem descompactar o pacote —
-  troca de estação instantânea.
-- **Opção B — pasta solta:** a mesma estrutura de pastas, direto na
-  memória da multimídia.
+- **Recomendado — Carregar músicas:** nas Configurações, o botão
+  **Carregar músicas** extrai as músicas para o armazenamento
+  interno do próprio aplicativo, uma pasta por estação. Depois
+  disso o arquivo `.tar` pode ser apagado sem a rádio parar —
+  nada de depender de arquivo solto que alguém exclui por engano.
+  A tela mostra o tamanho guardado e tem **Substituir** e
+  **Remover**. A extração confere o espaço livre antes, mostra
+  progresso e só ativa no fim: interromper no meio não quebra
+  nada e o data anterior continua valendo.
+- A tela de configurações tem só esse fluxo: **Carregar
+  músicas**, estado do pacote (tamanho, estações e músicas),
+  **Substituir** e **Remover**.
 
 Estrutura (o nome da pasta é o id da estação):
 
 ```
-radios.zip  (ou pasta)
+gta6-radio-data.tar  (ou pasta)
 ├── flash-fm/
 │   ├── Artista - Musica.mp3
 │   └── ...
@@ -110,42 +117,44 @@ anota falhas em `baixar-musicas-falhas.log` para baixar na mão.
 Uma estação só: `-Estacao flash-fm`. Linux/macOS:
 `./tools/baixar-musicas.sh musicas-gta6`.
 
-### Montar o ZIP sem compressão
+### Montar o arquivo de data (.tar)
 
-MP3 já é comprimido: comprimir de novo não diminui nada e o app
-recusa entradas comprimidas. Use os scripts prontos:
+MP3 já é comprimido, então o data é TAR **sem compressão** —
+só junta as pastas num arquivo só. Use os scripts prontos
+(o Windows já traz o `tar`, não precisa instalar nada):
 
 ```powershell
-# Windows (PowerShell, requer 7-Zip)
-.\tools\montar-pacote.ps1 -PastaMusicas "D:\musicas-gta6" -Saida "D:\radios.zip"
+# Windows (PowerShell)
+.\tools\montar-pacote.ps1 -PastaMusicas "D:\musicas-gta6" -Saida "D:\gta6-radio-data.tar"
 ```
 
 ```bash
 # Linux/macOS
-./tools/montar-pacote.sh /caminho/musicas-gta6 radios.zip
+./tools/montar-pacote.sh /caminho/musicas-gta6 gta6-radio-data.tar
 ```
 
-Manual: 7-Zip → nível de compressão **"Armazenar"**; ou `zip -0 -r`.
-Pacote acima de 4 GB vira **ZIP64** automaticamente nesses geradores —
-o leitor do app suporta ZIP64 e nomes com acento (UTF-8).
+Manual: `tar -cf gta6-radio-data.tar -C musicas-gta6 flash-fm vcrr ...`
+Nomes com acento vão em UTF-8 e o app lê normalmente.
 
-### Copiar para a multimídia
+### Carregar na multimídia
 
-1. Copie o `radios.zip` (ou a pasta) para a memória interna da
-   multimídia (pen drive, cabo ou cartão — uma vez só).
-2. Abra o app → engrenagem → **Pacote de músicas** → escolha
-   ZIP ou Pasta → **Escolher** e aponte o caminho. O app pede
-   permissão de acesso aos arquivos (o pacote fica fora da pasta
-   do app) e de notificação (mídia em segundo plano) — aceite as duas.
-   Se o seletor copiar o ZIP gigante para o cache em vez de apontar
-   o caminho real, digite o caminho manualmente no campo
-   (ex.: `/storage/emulated/0/radios.zip`) e confirme.
-3. Pronto. O app conta as músicas por estação e a rádio toca offline,
+1. Copie o `gta6-radio-data.tar` para a multimídia/celular
+   (pen drive, cabo ou cartão — uma vez só). Confira se há
+   ~4 GB livres: as músicas vão morar dentro do app.
+2. Abra o app → engrenagem → **Carregar músicas** → escolha o
+   arquivo `.tar` e confirme. O app pede permissão de acesso
+   aos arquivos e de notificação (mídia em segundo plano) —
+   aceite as duas. A barra mostra a extração; pode cancelar
+   no meio sem quebrar nada.
+3. Pronto: as músicas ficam extraídas dentro do aplicativo e
+   o arquivo `.tar` pode ser apagado. A rádio toca offline,
    sem internet, sem depender de ninguém.
 
 ## Configurações (dentro do app)
 
-- **Pacote de músicas:** ZIP ou pasta + caminho.
+- **Músicas:** botão **Carregar músicas** (arquivo de data
+  `.tar` extraído para dentro do app), estado do pacote,
+  substituir e remover.
 - **Estações:** ligar/desligar estações da fileira.
 - **Som:** volume, chiado de sintonia ao trocar, lembrar última estação.
 - **Equalizador:** graves/médios/agudos + presets (Carro, Graves fortes,
@@ -190,8 +199,8 @@ flutter build apk --release
 # APK em build/app/outputs/flutter-apk/app-release.apk
 ```
 
-Instale o APK na multimídia ou no celular (pen drive/ADB), copie o pacote de músicas,
-aponte o caminho nas configurações e sintonize. 🌴
+Instale o APK na multimídia ou no celular (pen drive/ADB), copie o
+`gta6-radio-data.tar`, carregue nas configurações e sintonize. 🌴
 
 > Se o `flutter build` reclamar de arquivos de plataforma faltando
 > (scaffold manual), rode `flutter create . --platforms=android`
@@ -213,7 +222,7 @@ Arquitetura modular e separada — detalhes em
 
 - [ ] Logos reais das estações (placeholders temáticos por enquanto)
 - [ ] Fonte display "vibe GTA" (sistema por enquanto; ver `vice_theme.dart`)
-- [ ] Montar o pacote com as músicas e testar na multimídia de verdade
+- [ ] Montar o data com as músicas, carregar e testar na multimídia de verdade
 - [x] Ícone do app no estilo do logo do GTA VI (GTA branco, VI com pôr do sol
   Vice City e palmeiras, RÁDIO abaixo) — adaptativo + legados em todas as
   densidades, fonte 1024 em `assets/icon/`. Os PNGs não vão pelo conector do
