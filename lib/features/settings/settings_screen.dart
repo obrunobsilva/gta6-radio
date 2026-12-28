@@ -517,7 +517,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const SizedBox(height: 10),
           const Text(
-            'Escolha o gta6-radio-data.tar (~4 GB): as músicas são '
+            'Escolha o gta6-radio-data.tar: as músicas são '
             'extraídas para dentro do aplicativo. Depois pode '
             'apagar o arquivo .tar sem a rádio parar.',
             style: TextStyle(
