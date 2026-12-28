@@ -35,18 +35,13 @@ class RadioHeader extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Logo do ícone (transparente) no topo, como na referência.
+          // Logo do GTA VI (transparente) no topo, sem texto.
           Image.asset(
-            'assets/icon/app_icon_transparente.png',
-            height: compact ? 44 : 76,
+            'assets/icon/gta_vi_logo.png',
+            height: compact ? 48 : 80,
             fit: BoxFit.contain,
-            errorBuilder: (_, __, ___) => Text(
-              'GTA 6 RÁDIO',
-              style: TextStyle(
-                fontSize: compact ? 20 : 26,
-                fontWeight: FontWeight.w900,
-                fontStyle: FontStyle.italic,
-              ),
+            errorBuilder: (_, __, ___) => SizedBox(
+              height: compact ? 48 : 80,
             ),
           ),
           const Spacer(),
