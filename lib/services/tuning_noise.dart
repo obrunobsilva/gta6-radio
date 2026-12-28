@@ -34,8 +34,8 @@ class TuningNoise {
   }
 
   Future<String> _writeVariant(String dir, int index) async {
-    // v3: não reaproveitar cache das versões anteriores do chiado.
-    final file = File(p.join(dir, 'chiado_sintonia_v3_$index.wav'));
+    // v4: não reaproveitar cache das versões anteriores do chiado.
+    final file = File(p.join(dir, 'chiado_sintonia_v4_$index.wav'));
     await file.writeAsBytes(base64Decode(kTuningNoiseWavBase64[index]),
         flush: true);
     return file.path;

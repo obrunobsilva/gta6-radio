@@ -5,10 +5,11 @@ lib/services/tuning_noise_data.dart com os WAVs em base64.
 Caráter medido na referência do Bruno (30s), foco na transição: o
 chiado pré-estação é contínuo e bem mais claro que a estação —
 centroide ~1.450 Hz, energia espalhada de 300 Hz a 5,5 kHz (hiss
-~20% em 2,5-5,5 kHz), nível estável subindo de leve; quando a
-estação entra (salto de 5-10x em 25-50 ms) o chiado resolve na
-hora, sem fade longo. Variante = esse pré-chiado com a resolução
-rápida no fim, como se a estação travasse.
+~20% em 2,5-5,5 kHz, chegando a ~50% nos trechos mais estridentes),
+nível estável subindo de leve; quando a estação entra o chiado
+resolve na hora, sem fade longo. Bruno achou a v3 pouco estridente:
+esta versão reforça hiss agudo áspero e apito fino, mantendo a
+resolução rápida no fim, como se a estação travasse.
 """
 import base64, io, struct, wave
 import numpy as np
@@ -21,14 +22,18 @@ def variante(dur, seed):
     n = int(SR * dur); t = np.arange(n) / SR
     noise = rng.standard_normal(n)
     # espectro do pré-chiado: espalhado 300 Hz-5,5 kHz, teto ~6 kHz
-    corpo = sosfilt(butter(3, 2600, 'low', fs=SR, output='sos'), noise)
+    corpo = sosfilt(butter(3, 1900, 'low', fs=SR, output='sos'), noise)
     corpo = sosfilt(butter(2, 90, 'high', fs=SR, output='sos'), corpo)
     corpo /= np.abs(corpo).max()
-    # reforço leve nos médios-agudos onde o hiss da referência mora
-    hiss = sosfilt(butter(2, [1200, 5500], 'band', fs=SR, output='sos'),
+    # hiss agudo áspero bem presente: é o que dá o estridente
+    hiss = sosfilt(butter(3, [2300, 6200], 'band', fs=SR, output='sos'),
                    rng.standard_normal(n))
     hiss /= np.abs(hiss).max()
-    x = 0.80 * corpo + 0.18 * hiss
+    # apito heteródino fino varrendo, tremulado junto com o hiss
+    f0, f1 = (3300, 4800) if seed % 2 else (4800, 3400)
+    fase = 2 * np.pi * np.cumsum(np.linspace(f0, f1, n)) / SR
+    apito = np.sin(fase) * (0.65 + 0.35 * np.sin(2 * np.pi * 31 * t + seed))
+    x = 0.52 * corpo + 0.58 * hiss + 0.16 * apito
     # nível estável com inchaço lento e subida leve até travar
     x *= (0.82 + 0.18 * np.sin(2 * np.pi * 2.2 * t + seed)) * (0.85 + 0.3 * t / dur)
     # envelope: ataque rápido, resolução rápida no fim (estação entra)
@@ -39,7 +44,7 @@ def variante(dur, seed):
     for _ in range(2):
         i = rng.integers(n // 5, 3 * n // 5)
         x[i:i+20] += rng.standard_normal(20) * np.linspace(0.18, 0, 20)
-    x = np.tanh(x * 1.1)
+    x = np.tanh(x * 1.55)
     x *= 0.85 / np.abs(x).max()
     x[:60] *= np.linspace(0, 1, 60); x[-60:] *= np.linspace(1, 0, 60)
     return (x * 32767).astype('<i2')
