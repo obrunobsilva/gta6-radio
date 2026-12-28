@@ -36,7 +36,7 @@ class StationCard extends StatelessWidget {
                 borderRadius: BorderRadius.circular(2),
                 border: Border.all(
                   color: selected ? Colors.white : Colors.transparent,
-                  width: selected ? 2.5 : 1,
+                  width: selected ? 5 : 1,
                 ),
                 boxShadow: selected
                     ? [

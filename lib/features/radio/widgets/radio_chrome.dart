@@ -83,30 +83,13 @@ class RadioHeader extends StatelessWidget {
                       builder: (_) => SettingsScreen(controller: controller),
                     ),
                   ),
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: compact ? 12 : 18,
-                      vertical: compact ? 7 : 10,
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          'SETTINGS',
-                          style: TextStyle(
-                            color: Colors.black87,
-                            fontSize: compact ? 12 : 14,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: 1.2,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Icon(
-                          Icons.settings,
-                          color: Colors.black54,
-                          size: compact ? 16 : 18,
-                        ),
-                      ],
+                  child: SizedBox(
+                    width: compact ? 48 : 60,
+                    height: compact ? 48 : 60,
+                    child: Icon(
+                      Icons.settings,
+                      color: Colors.black87,
+                      size: compact ? 26 : 32,
                     ),
                   ),
                 ),
