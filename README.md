@@ -87,6 +87,25 @@ Nomeação livre — `Artista - Musica.mp3` vira o título na tela
 **Tamanho de referência:** ~792 músicas a 192 kbps ≈ **4 GB**
 (192 kbps no carro soa igual a 320; 128 já perde qualidade perceptível).
 
+### Baixar as músicas em lote (lista pronta)
+
+A lista completa por estação está em [`docs/MUSICAS.md`](docs/MUSICAS.md)
+(832 músicas nas 24 estações musicais; dados em `tools/musicas.json`).
+Para baixar tudo como MP3 192 kbps, já nas pastas certas:
+
+```powershell
+# Windows: instalar uma vez, fechar e reabrir o PowerShell
+winget install yt-dlp.yt-dlp
+winget install Gyan.FFmpeg
+# na pasta do projeto:
+.\tools\baixar-musicas.ps1 -Destino "D:\musicas-gta6"
+```
+
+O script pula o que já existe (pode interromper e rodar de novo) e
+anota falhas em `baixar-musicas-falhas.log` para baixar na mão.
+Uma estação só: `-Estacao flash-fm`. Linux/macOS:
+`./tools/baixar-musicas.sh musicas-gta6`.
+
 ### Montar o ZIP sem compressão
 
 MP3 já é comprimido: comprimir de novo não diminui nada e o app

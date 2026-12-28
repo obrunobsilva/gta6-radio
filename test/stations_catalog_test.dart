@@ -17,10 +17,14 @@ void main() {
         'stockyard-fm',
         'the-vault',
         'vcrr',
+        'worldwide-fm',
+        'symphony-fm',
+        'dj-stevie-j',
+        'bodega-the-dj',
       ]) {
         expect(ids, contains(expected), reason: 'faltou $expected');
       }
-      expect(kStations.length, greaterThanOrEqualTo(22));
+      expect(kStations.length, 26);
     });
 
     test('id é slug válido para nome de pasta', () {

@@ -6,8 +6,10 @@ import '../domain/models/station.dart';
 ///
 /// Lista montada em 28/12/2026 a partir das estações citadas pelo Bruno
 /// (vídeo de referência) + listas públicas pós-lançamento baseadas nos
-/// créditos do jogo (20 de música + 2 talk + 2 secretas = 24 citados;
-/// as fontes divergem em 21–24). Se aparecer estação nova, é só adicionar
+/// créditos do jogo (26 estações: 24 de música — incluindo Worldwide FM,
+/// Symphony FM e os DJ mixes DJ Stevie J e Bodega the DJ, adicionados a
+/// pedido do Bruno — e 2 talk; 2 das musicais são secretas). Se aparecer
+/// estação nova, é só adicionar
 /// uma entrada aqui: o [Station.id] vira o nome da pasta no pacote de
 /// músicas e o resto do app se adapta sozinho.
 ///
@@ -177,6 +179,38 @@ const List<Station> kStations = [
     colorA: Color(0xFF0BA360),
     colorB: Color(0xFF3CBA92),
     isSecret: true,
+  ),
+  Station(
+    id: 'worldwide-fm',
+    name: 'Worldwide FM',
+    genre: 'Acid jazz / funk',
+    tagline: 'O mundo inteiro numa rádio',
+    colorA: Color(0xFF00B4DB),
+    colorB: Color(0xFF0083B0),
+  ),
+  Station(
+    id: 'symphony-fm',
+    name: 'Symphony FM',
+    genre: 'Música clássica',
+    tagline: 'Clássicos de verdade',
+    colorA: Color(0xFF3E5151),
+    colorB: Color(0xFFDECBA4),
+  ),
+  Station(
+    id: 'dj-stevie-j',
+    name: 'DJ Stevie J',
+    genre: 'Mix de rap',
+    tagline: 'O mix do Stevie J',
+    colorA: Color(0xFF8E2DE2),
+    colorB: Color(0xFFFF6A00),
+  ),
+  Station(
+    id: 'bodega-the-dj',
+    name: 'Bodega the DJ',
+    genre: 'Mix de rap',
+    tagline: 'Direto da bodega',
+    colorA: Color(0xFFF83600),
+    colorB: Color(0xFFF9D423),
   ),
   Station(
     id: 'the-wipe',
