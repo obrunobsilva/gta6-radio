@@ -14,6 +14,7 @@ import '../domain/models/station.dart';
 import '../domain/models/track_ref.dart';
 import 'equalizer_service.dart';
 import 'radio_audio_handler.dart';
+import 'tuning_noise.dart';
 
 /// Onde a estação estava ao sair dela: ela "continua tocando" e a
 /// posição avança pelo tempo fora.
@@ -41,6 +42,7 @@ class RadioController extends ChangeNotifier {
   final EqualizerService equalizer;
   final AudioPlayer player;
   final SettingsRepository _settingsRepo = SettingsRepository();
+  final TuningNoise _tuningNoise = TuningNoise();
   final Random _random = Random();
 
   AppSettings settings = const AppSettings();
@@ -80,6 +82,7 @@ class RadioController extends ChangeNotifier {
     // aparece de cara, mesmo antes/sem pacote de músicas.
     currentStation = _initialStation();
     await equalizer.init(settings.eqGainsDb);
+    await _tuningNoise.init();
 
     handler.onSkipNext = next;
     handler.onSkipPrevious = previous;
@@ -169,6 +172,11 @@ class RadioController extends ChangeNotifier {
   /// estação "estava tocando".
   Future<void> tune(Station station) async {
     if (currentStation?.id == station.id && currentTrack != null) return;
+    // Chiado só em troca de verdade (não na abertura nem ao trocar
+    // o pacote, quando a estação atual é limpa antes).
+    if (currentStation != null && currentStation!.id != station.id) {
+      _tuningNoise.play();
+    }
     _rememberCurrent();
     currentStation = station;
     settings = settings.copyWith(lastStationId: station.id);
@@ -324,6 +332,7 @@ class RadioController extends ChangeNotifier {
   void dispose() {
     _stateSub?.cancel();
     _playingSub?.cancel();
+    unawaited(_tuningNoise.dispose());
     super.dispose();
   }
 }

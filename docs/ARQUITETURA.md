@@ -25,7 +25,7 @@ lib/
     radio/                   # tela principal, layouts por breakpoint e widgets
     settings/                # tela de configurações
 test/                        # shuffle, ponto aleatório, catálogo, data, layout
-tools/                       # scripts p/ montar o data
+tools/                       # scripts p/ montar o data e gerar o chiado
 ```
 
 ## Decisões
