@@ -26,7 +26,9 @@ class TuningNoise {
       final paths = <String>[];
       for (var i = 0; i < kTuningNoiseWavBase64.length; i++) {
         final bytes = base64Decode(kTuningNoiseWavBase64[i]);
-        final file = File(p.join(dir.path, 'chiado_sintonia_$i.wav'));
+        // v2: caráter refeito a partir do áudio de referência; nome novo
+        // para não reaproveitar o chiado antigo em cache.
+        final file = File(p.join(dir.path, 'chiado_sintonia_v2_$i.wav'));
         if (!await file.exists() || await file.length() != bytes.length) {
           await file.writeAsBytes(bytes, flush: true);
         }

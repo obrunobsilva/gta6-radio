@@ -14,7 +14,7 @@ void main() {
       final sampleRate = data.getUint32(24, Endian.little);
       final samples = (wav.length - 44) ~/ 2;
       final seconds = samples / sampleRate;
-      expect(seconds, inInclusiveRange(0.55, 0.75));
+      expect(seconds, inInclusiveRange(0.28, 0.42));
       var peak = 0;
       for (var i = 0; i < samples; i++) {
         final value = data.getInt16(44 + i * 2, Endian.little).abs();
