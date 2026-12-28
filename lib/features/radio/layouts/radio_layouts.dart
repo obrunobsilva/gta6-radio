@@ -111,8 +111,9 @@ class PortraitRadioLayout extends StatelessWidget {
   }
 }
 
-/// Celular deitado: fileira de um lado, tocando agora + controles do
-/// outro (altura curta não comporta empilhar).
+/// Paisagem de altura curta: mesma coluna da referência (fileira,
+/// nome/música/artista, controles), com chrome compacto para a
+/// fileira ficar com altura de verdade.
 class LandscapePhoneRadioLayout extends StatelessWidget {
   const LandscapePhoneRadioLayout({
     super.key,
@@ -132,57 +133,28 @@ class LandscapePhoneRadioLayout extends StatelessWidget {
     return Column(
       children: [
         RadioHeader(controller: controller, compact: true),
-        RadioErrorBanner(controller: controller),
+        RadioErrorBanner(controller: controller, compact: true),
         Expanded(
-          child: Row(
-            children: [
-              Expanded(
-                flex: 6,
-                child: _carousel(
-                  (
-                    controller: controller,
-                    pageController: pageController,
-                    onPageChanged: onPageChanged,
-                    onStationTap: onStationTap,
-                  ),
-                ),
-              ),
-              Expanded(
-                flex: 5,
-                // Rola em vez de estourar com altura curta/fonte grande.
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    return SingleChildScrollView(
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          minHeight: constraints.maxHeight,
-                        ),
-                        child: Center(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              NowPlaying(
-                                controller: controller,
-                                stationFontSize: 23,
-                                trackFontSize: 17,
-                              ),
-                              const SizedBox(height: 14),
-                              PlaybackControls(
-                                controller: controller,
-                                playSize: 60,
-                                skipSize: 48,
-                                spacing: 20,
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    );
-                  },
-                ),
-              ),
-            ],
+          child: _carousel(
+            (
+              controller: controller,
+              pageController: pageController,
+              onPageChanged: onPageChanged,
+              onStationTap: onStationTap,
+            ),
           ),
+        ),
+        NowPlaying(
+          controller: controller,
+          stationFontSize: 21,
+          trackFontSize: 16,
+        ),
+        const SizedBox(height: 6),
+        PlaybackControls(
+          controller: controller,
+          playSize: 54,
+          skipSize: 44,
+          spacing: 24,
         ),
         const SizedBox(height: 10),
       ],

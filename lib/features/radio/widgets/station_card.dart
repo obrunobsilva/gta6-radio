@@ -31,7 +31,7 @@ class StationCard extends StatelessWidget {
           child: AspectRatio(
             aspectRatio: 1,
             child: Container(
-              margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 18),
+              margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
               decoration: BoxDecoration(
                 borderRadius: BorderRadius.circular(2),
                 border: Border.all(

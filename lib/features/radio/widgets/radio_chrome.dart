@@ -28,7 +28,7 @@ class RadioHeader extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.fromLTRB(
         compact ? 16 : 24,
-        compact ? 8 : 12,
+        compact ? 6 : 12,
         compact ? 12 : 24,
         0,
       ),
@@ -38,7 +38,7 @@ class RadioHeader extends StatelessWidget {
           // Logo do ícone (transparente) no topo, como na referência.
           Image.asset(
             'assets/icon/app_icon_transparente.png',
-            height: compact ? 54 : 76,
+            height: compact ? 44 : 76,
             fit: BoxFit.contain,
             errorBuilder: (_, __, ___) => Text(
               'GTA 6 RÁDIO',
@@ -72,7 +72,7 @@ class RadioHeader extends StatelessWidget {
                     shadows: [Shadow(color: Colors.black54, blurRadius: 6)],
                   ),
                 ),
-              const SizedBox(height: 8),
+              SizedBox(height: compact ? 4 : 8),
               Material(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(4),
@@ -84,12 +84,12 @@ class RadioHeader extends StatelessWidget {
                     ),
                   ),
                   child: SizedBox(
-                    width: compact ? 48 : 60,
-                    height: compact ? 48 : 60,
+                    width: compact ? 40 : 60,
+                    height: compact ? 40 : 60,
                     child: Icon(
                       Icons.settings,
                       color: Colors.black87,
-                      size: compact ? 26 : 32,
+                      size: compact ? 24 : 32,
                     ),
                   ),
                 ),
@@ -103,17 +103,25 @@ class RadioHeader extends StatelessWidget {
 }
 
 class RadioErrorBanner extends StatelessWidget {
-  const RadioErrorBanner({super.key, required this.controller});
+  const RadioErrorBanner({
+    super.key,
+    required this.controller,
+    this.compact = false,
+  });
 
   final RadioController controller;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final message = controller.errorMessage;
     if (message == null) return const SizedBox.shrink();
     return Container(
-      margin: const EdgeInsets.fromLTRB(20, 10, 20, 0),
-      padding: const EdgeInsets.all(14),
+      margin: EdgeInsets.fromLTRB(20, compact ? 6 : 10, 20, 0),
+      padding: EdgeInsets.symmetric(
+        horizontal: 14,
+        vertical: compact ? 8 : 14,
+      ),
       decoration: BoxDecoration(
         color: Colors.black.withValues(alpha: 0.55),
         borderRadius: BorderRadius.circular(14),
@@ -127,9 +135,9 @@ class RadioErrorBanner extends StatelessWidget {
             child: Text(
               message,
               // Erro longo não pode comer a tela e espremer a fileira.
-              maxLines: 3,
+              maxLines: compact ? 2 : 3,
               overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 15),
+              style: TextStyle(fontSize: compact ? 13.5 : 15),
             ),
           ),
         ],
