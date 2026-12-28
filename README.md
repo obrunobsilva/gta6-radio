@@ -216,4 +216,8 @@ Arquitetura modular e separada — detalhes em
 - [ ] Logos reais das estações (placeholders temáticos por enquanto)
 - [ ] Fonte display "vibe GTA" (sistema por enquanto; ver `vice_theme.dart`)
 - [ ] Montar o pacote com as músicas e testar na multimídia de verdade
-- [ ] Ícone final do app (placeholder por enquanto)
+- [x] Ícone do app no estilo do logo do GTA VI (GTA branco, VI com pôr do sol
+  Vice City e palmeiras, RÁDIO abaixo) — adaptativo + legados em todas as
+  densidades, fonte 1024 em `assets/icon/`. Os PNGs não vão pelo conector do
+  GitHub (só texto); para regenerar todos os tamanhos no PC:
+  `pip install Pillow` e `python tools/gerar-icone.py`
