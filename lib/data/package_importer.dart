@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import 'music_library.dart' show kAudioExtensions;
+import 'package_source.dart';
 import 'tar_reader.dart';
 import 'zip_stored_reader.dart';
 
@@ -114,11 +115,11 @@ class PackageImporter {
   /// ZIP stored, detectado pelo conteúdo). Lança [FormatException]
   /// com mensagem exibível se o arquivo não servir.
   static Future<List<_DataEntry>> _readEntries(
-    File file,
+    PackageSource source,
     Set<String> stationIds,
   ) async {
-    if (!await file.exists()) {
-      throw const FormatException('Arquivo não encontrado.');
+    if (await source.length() <= 0) {
+      throw const FormatException('Arquivo não encontrado ou vazio.');
     }
     final entries = <_DataEntry>[];
     void consider(
@@ -143,15 +144,15 @@ class PackageImporter {
       );
     }
 
-    if (await TarReader.looksLikeTar(file)) {
-      final reader = TarReader(file);
+    if (await TarReader.looksLikeTarSource(source)) {
+      final reader = TarReader.fromSource(source);
       for (final entry in await reader.entries()) {
         consider(entry.name, entry.size, 0, (destination) async {
           await reader.extractEntry(entry, destination);
         });
       }
     } else {
-      final reader = ZipStoredReader(file);
+      final reader = ZipStoredReader.fromSource(source);
       for (final entry in await reader.entries()) {
         consider(entry.name, entry.compressedSize, entry.method,
             (destination) async {
@@ -191,7 +192,29 @@ class PackageImporter {
   /// retorna a pasta interna já ativada. [onProgress] recebe
   /// 0..1; [isCancelled] cancela no meio sem quebrar nada.
   Future<Directory> importPackage(
-    File source, {
+    File file, {
+    required Set<String> stationIds,
+    void Function(double progress)? onProgress,
+    bool Function()? isCancelled,
+  }) async {
+    final source = FilePackageSource(file);
+    try {
+      return await importPackageSource(
+        source,
+        stationIds: stationIds,
+        onProgress: onProgress,
+        isCancelled: isCancelled,
+      );
+    } finally {
+      await source.close();
+    }
+  }
+
+  /// Mesmo caminho, lendo de qualquer fonte: arquivo do aparelho
+  /// ou documento do seletor do sistema, sem copiar o pacote
+  /// inteiro antes de extrair.
+  Future<Directory> importPackageSource(
+    PackageSource source, {
     required Set<String> stationIds,
     void Function(double progress)? onProgress,
     bool Function()? isCancelled,

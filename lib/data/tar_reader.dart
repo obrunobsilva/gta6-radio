@@ -1,5 +1,8 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
+
+import 'package_source.dart';
 
 /// Leitor de TAR sem compressão (o `.tar` de data dos jogos).
 ///
@@ -19,9 +22,11 @@ class TarEntryInfo {
 }
 
 class TarReader {
-  TarReader(this.file);
+  TarReader(File file) : source = FilePackageSource(file);
 
-  final File file;
+  TarReader.fromSource(this.source);
+
+  final PackageSource source;
   List<TarEntryInfo>? _entries;
 
   static const _block = 512;
@@ -31,18 +36,16 @@ class TarReader {
 
   /// É TAR de verdade? Cabeçalho ustar ou checksum válido no
   /// primeiro bloco. Serve para distinguir de ZIP renomeado.
-  static Future<bool> looksLikeTar(File file) async {
-    final raf = await file.open();
-    try {
-      if (await raf.length() < _block) return false;
-      final header = await raf.read(_block);
-      if (header.length < _block) return false;
-      final magic = _text(header, 257, 6);
-      if (magic.startsWith('ustar')) return true;
-      return _checksumOk(header);
-    } finally {
-      await raf.close();
-    }
+  static Future<bool> looksLikeTar(File file) =>
+      looksLikeTarSource(FilePackageSource(file));
+
+  static Future<bool> looksLikeTarSource(PackageSource source) async {
+    if (await source.length() < _block) return false;
+    final header = await source.readAt(0, _block);
+    if (header.length < _block) return false;
+    final magic = _text(header, 257, 6);
+    if (magic.startsWith('ustar')) return true;
+    return _checksumOk(header);
   }
 
   static bool _checksumOk(List<int> header) {
@@ -57,62 +60,51 @@ class TarReader {
 
   Future<List<TarEntryInfo>> entries() async {
     if (_entries != null) return _entries!;
-    final raf = await file.open();
-    try {
-      final length = await raf.length();
-      final result = <TarEntryInfo>[];
-      var offset = 0;
-      String? longName;
-      while (offset + _block <= length) {
-        await raf.setPosition(offset);
-        final header = await raf.read(_block);
-        if (header.length < _block) break;
-        if (header.every((byte) => byte == 0)) break; // fim do TAR
-        final size = _size(header);
-        if (size == null || size < 0) {
-          throw _invalid('tamanho ilegível no bloco ${offset ~/ _block}.');
-        }
-        final dataOffset = offset + _block;
-        if (dataOffset + size > length) {
-          throw _invalid('arquivo truncado.');
-        }
-        final type = header[156];
-        if (type == 0x4C) {
-          // 'L': nome longo GNU, vale para a próxima entrada.
-          longName = await _readText(raf, dataOffset, size);
-        } else if (type == 0x78) {
-          // 'x': cabeçalho pax, pode trazer path= com nome longo.
-          final pax = await _readText(raf, dataOffset, size);
-          longName = _paxPath(pax) ?? longName;
-        } else if (type == 0 || type == 0x30) {
-          // Arquivo comum ('\0' antigo ou '0').
-          final name = longName ?? _fullName(header);
-          if (name.isNotEmpty && !name.endsWith('/')) {
-            result.add(
-              TarEntryInfo(name: name, size: size, dataOffset: dataOffset),
-            );
-          }
-          longName = null;
-        } else {
-          longName = null;
-        }
-        offset = dataOffset + ((size + _block - 1) ~/ _block) * _block;
+    final length = await source.length();
+    final result = <TarEntryInfo>[];
+    var offset = 0;
+    String? longName;
+    while (offset + _block <= length) {
+      final header = await source.readAt(offset, _block);
+      if (header.length < _block) break;
+      if (header.every((byte) => byte == 0)) break; // fim do TAR
+      final size = _size(header);
+      if (size == null || size < 0) {
+        throw _invalid('tamanho ilegível no bloco ${offset ~/ _block}.');
       }
-      if (result.isEmpty) throw _invalid('nenhum arquivo dentro.');
-      _entries = result;
-      return result;
-    } finally {
-      await raf.close();
+      final dataOffset = offset + _block;
+      if (dataOffset + size > length) {
+        throw _invalid('arquivo truncado.');
+      }
+      final type = header[156];
+      if (type == 0x4C) {
+        // 'L': nome longo GNU, vale para a próxima entrada.
+        longName = await _readText(dataOffset, size);
+      } else if (type == 0x78) {
+        // 'x': cabeçalho pax, pode trazer path= com nome longo.
+        final pax = await _readText(dataOffset, size);
+        longName = _paxPath(pax) ?? longName;
+      } else if (type == 0 || type == 0x30) {
+        // Arquivo comum ('\0' antigo ou '0').
+        final name = longName ?? _fullName(header);
+        if (name.isNotEmpty && !name.endsWith('/')) {
+          result.add(
+            TarEntryInfo(name: name, size: size, dataOffset: dataOffset),
+          );
+        }
+        longName = null;
+      } else {
+        longName = null;
+      }
+      offset = dataOffset + ((size + _block - 1) ~/ _block) * _block;
     }
+    if (result.isEmpty) throw _invalid('nenhum arquivo dentro.');
+    _entries = result;
+    return result;
   }
 
-  Future<String> _readText(
-    RandomAccessFile raf,
-    int offset,
-    int size,
-  ) async {
-    await raf.setPosition(offset);
-    final bytes = await raf.read(size);
+  Future<String> _readText(int offset, int size) async {
+    final bytes = await source.readAt(offset, size);
     return utf8.decode(bytes, allowMalformed: true).replaceAll('\x00', '');
   }
 
@@ -157,33 +149,30 @@ class TarReader {
 
   /// Copia a entrada para [destination] em blocos.
   Future<File> extractEntry(TarEntryInfo entry, File destination) async {
-    final raf = await file.open();
-    try {
-      final length = await raf.length();
-      if (entry.dataOffset + entry.size > length) {
-        throw _invalid('música truncada dentro do TAR.');
-      }
-      await destination.parent.create(recursive: true);
-      final sink = destination.openWrite();
-      try {
-        await raf.setPosition(entry.dataOffset);
-        var remaining = entry.size;
-        const block = 256 * 1024;
-        while (remaining > 0) {
-          final chunk = await raf.read(
-            remaining < block ? remaining : block,
-          );
-          if (chunk.isEmpty) throw _invalid('leitura interrompida.');
-          sink.add(chunk);
-          remaining -= chunk.length;
-        }
-        await sink.flush();
-      } finally {
-        await sink.close();
-      }
-      return destination;
-    } finally {
-      await raf.close();
+    final length = await source.length();
+    if (entry.dataOffset + entry.size > length) {
+      throw _invalid('música truncada dentro do TAR.');
     }
+    await destination.parent.create(recursive: true);
+    final sink = destination.openWrite();
+    try {
+      var position = entry.dataOffset;
+      var remaining = entry.size;
+      const block = 256 * 1024;
+      while (remaining > 0) {
+        final Uint8List chunk = await source.readAt(
+          position,
+          remaining < block ? remaining : block,
+        );
+        position += chunk.length;
+        if (chunk.isEmpty) throw _invalid('leitura interrompida.');
+        sink.add(chunk);
+        remaining -= chunk.length;
+      }
+      await sink.flush();
+    } finally {
+      await sink.close();
+    }
+    return destination;
   }
 }

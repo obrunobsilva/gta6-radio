@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package_source.dart';
+
 /// Leitor de ZIP stored (sem compressão), com ZIP64.
 ///
 /// Próprio porque o pacote tem ~4 GB: lê só o diretório central e copia
@@ -24,9 +26,11 @@ class ZipEntryInfo {
 }
 
 class ZipStoredReader {
-  ZipStoredReader(this.file);
+  ZipStoredReader(File file) : source = FilePackageSource(file);
 
-  final File file;
+  ZipStoredReader.fromSource(this.source);
+
+  final PackageSource source;
   List<ZipEntryInfo>? _entries;
 
   static const _eocdSignature = 0x06054b50;
@@ -40,134 +44,126 @@ class ZipStoredReader {
 
   Future<List<ZipEntryInfo>> entries() async {
     if (_entries != null) return _entries!;
-    final raf = await file.open();
-    try {
-      final length = await raf.length();
-      if (length < 22) throw _invalid('arquivo pequeno demais.');
-      // EOCD fica nos últimos 22..65557 bytes.
-      final tailSize = length < 65557 ? length : 65557;
-      await raf.setPosition(length - tailSize);
-      final tail = await raf.read(tailSize);
-      final tailData = ByteData.sublistView(tail);
+    final length = await source.length();
+    if (length < 22) throw _invalid('arquivo pequeno demais.');
+    // EOCD fica nos últimos 22..65557 bytes.
+    final tailSize = length < 65557 ? length : 65557;
+    final tail = await source.readAt(length - tailSize, tailSize);
+    final tailData = ByteData.sublistView(tail);
 
-      var eocdOffset = -1;
-      for (var i = tail.length - 22; i >= 0; i--) {
-        if (tailData.getUint32(i, Endian.little) == _eocdSignature) {
-          eocdOffset = i;
-          break;
-        }
+    var eocdOffset = -1;
+    for (var i = tail.length - 22; i >= 0; i--) {
+      if (tailData.getUint32(i, Endian.little) == _eocdSignature) {
+        eocdOffset = i;
+        break;
       }
-      if (eocdOffset < 0) {
-        throw _invalid('índice (EOCD) não encontrado.');
-      }
-
-      var totalEntries = tailData.getUint16(eocdOffset + 10, Endian.little);
-      var centralSize = tailData.getUint32(eocdOffset + 12, Endian.little);
-      var centralOffset = tailData.getUint32(eocdOffset + 16, Endian.little);
-
-      final needsZip64 = totalEntries == 0xFFFF ||
-          centralSize == 0xFFFFFFFF ||
-          centralOffset == 0xFFFFFFFF;
-      if (needsZip64) {
-        // Localizador ZIP64: 20 bytes imediatamente antes do EOCD.
-        final locatorOffset = eocdOffset - 20;
-        if (locatorOffset < 0 ||
-            tailData.getUint32(locatorOffset, Endian.little) !=
-                _zip64LocatorSignature) {
-          throw _invalid('ZIP64 sem localizador (arquivo corrompido?).');
-        }
-        final zip64Offset =
-            tailData.getUint64(locatorOffset + 8, Endian.little);
-        if (zip64Offset < 0 || zip64Offset + 56 > length) {
-          throw _invalid('registro ZIP64 fora do arquivo.');
-        }
-        await raf.setPosition(zip64Offset);
-        final record = await raf.read(56);
-        final recordData = ByteData.sublistView(record);
-        if (record.length < 56 ||
-            recordData.getUint32(0, Endian.little) !=
-                _zip64EocdSignature) {
-          throw _invalid('registro ZIP64 inválido.');
-        }
-        totalEntries = recordData.getUint64(32, Endian.little);
-        centralSize = recordData.getUint64(40, Endian.little);
-        centralOffset = recordData.getUint64(48, Endian.little);
-      }
-
-      if (centralOffset < 0 ||
-          centralSize < 0 ||
-          centralOffset + centralSize > length) {
-        throw _invalid('diretório central fora do arquivo.');
-      }
-
-      await raf.setPosition(centralOffset);
-      final central = await raf.read(centralSize);
-      if (central.length < centralSize) {
-        throw _invalid('diretório central truncado.');
-      }
-      final data = ByteData.sublistView(central);
-      final result = <ZipEntryInfo>[];
-      var pos = 0;
-      while (pos + 46 <= central.length && result.length < totalEntries) {
-        if (data.getUint32(pos, Endian.little) != _centralSignature) break;
-        final method = data.getUint16(pos + 10, Endian.little);
-        var compressedSize = data.getUint32(pos + 20, Endian.little);
-        var uncompressedSize = data.getUint32(pos + 24, Endian.little);
-        final nameLength = data.getUint16(pos + 28, Endian.little);
-        final extraLength = data.getUint16(pos + 30, Endian.little);
-        final commentLength = data.getUint16(pos + 32, Endian.little);
-        var localOffset = data.getUint32(pos + 42, Endian.little);
-        final entryEnd = pos + 46 + nameLength + extraLength + commentLength;
-        if (entryEnd > central.length) {
-          throw _invalid('entrada do índice truncada.');
-        }
-        final nameBytes = central.sublist(pos + 46, pos + 46 + nameLength);
-        final name = _decodeName(nameBytes);
-        // Extra ZIP64 (id 0x0001): traz, nesta ordem, os campos que
-        // estouraram 32 bits (tamanho original, comprimido, offset).
-        if (uncompressedSize == 0xFFFFFFFF ||
-            compressedSize == 0xFFFFFFFF ||
-            localOffset == 0xFFFFFFFF) {
-          final extraStart = pos + 46 + nameLength;
-          var extraPos = extraStart;
-          final extraEnd = extraStart + extraLength;
-          while (extraPos + 4 <= extraEnd) {
-            final id = data.getUint16(extraPos, Endian.little);
-            final size = data.getUint16(extraPos + 2, Endian.little);
-            var fieldPos = extraPos + 4;
-            if (id == 0x0001) {
-              if (uncompressedSize == 0xFFFFFFFF) {
-                uncompressedSize = data.getUint64(fieldPos, Endian.little);
-                fieldPos += 8;
-              }
-              if (compressedSize == 0xFFFFFFFF) {
-                compressedSize = data.getUint64(fieldPos, Endian.little);
-                fieldPos += 8;
-              }
-              if (localOffset == 0xFFFFFFFF) {
-                localOffset = data.getUint64(fieldPos, Endian.little);
-              }
-            }
-            extraPos += 4 + size;
-          }
-        }
-        if (!name.endsWith('/')) {
-          result.add(
-            ZipEntryInfo(
-              name: name,
-              method: method,
-              compressedSize: compressedSize,
-              localHeaderOffset: localOffset,
-            ),
-          );
-        }
-        pos = entryEnd;
-      }
-      _entries = result;
-      return result;
-    } finally {
-      await raf.close();
     }
+    if (eocdOffset < 0) {
+      throw _invalid('índice (EOCD) não encontrado.');
+    }
+
+    var totalEntries = tailData.getUint16(eocdOffset + 10, Endian.little);
+    var centralSize = tailData.getUint32(eocdOffset + 12, Endian.little);
+    var centralOffset = tailData.getUint32(eocdOffset + 16, Endian.little);
+
+    final needsZip64 = totalEntries == 0xFFFF ||
+        centralSize == 0xFFFFFFFF ||
+        centralOffset == 0xFFFFFFFF;
+    if (needsZip64) {
+      // Localizador ZIP64: 20 bytes imediatamente antes do EOCD.
+      final locatorOffset = eocdOffset - 20;
+      if (locatorOffset < 0 ||
+          tailData.getUint32(locatorOffset, Endian.little) !=
+              _zip64LocatorSignature) {
+        throw _invalid('ZIP64 sem localizador (arquivo corrompido?).');
+      }
+      final zip64Offset =
+          tailData.getUint64(locatorOffset + 8, Endian.little);
+      if (zip64Offset < 0 || zip64Offset + 56 > length) {
+        throw _invalid('registro ZIP64 fora do arquivo.');
+      }
+      final record = await source.readAt(zip64Offset, 56);
+      final recordData = ByteData.sublistView(record);
+      if (record.length < 56 ||
+          recordData.getUint32(0, Endian.little) !=
+              _zip64EocdSignature) {
+        throw _invalid('registro ZIP64 inválido.');
+      }
+      totalEntries = recordData.getUint64(32, Endian.little);
+      centralSize = recordData.getUint64(40, Endian.little);
+      centralOffset = recordData.getUint64(48, Endian.little);
+    }
+
+    if (centralOffset < 0 ||
+        centralSize < 0 ||
+        centralOffset + centralSize > length) {
+      throw _invalid('diretório central fora do arquivo.');
+    }
+
+    final central = await source.readAt(centralOffset, centralSize);
+    if (central.length < centralSize) {
+      throw _invalid('diretório central truncado.');
+    }
+    final data = ByteData.sublistView(central);
+    final result = <ZipEntryInfo>[];
+    var pos = 0;
+    while (pos + 46 <= central.length && result.length < totalEntries) {
+      if (data.getUint32(pos, Endian.little) != _centralSignature) break;
+      final method = data.getUint16(pos + 10, Endian.little);
+      var compressedSize = data.getUint32(pos + 20, Endian.little);
+      var uncompressedSize = data.getUint32(pos + 24, Endian.little);
+      final nameLength = data.getUint16(pos + 28, Endian.little);
+      final extraLength = data.getUint16(pos + 30, Endian.little);
+      final commentLength = data.getUint16(pos + 32, Endian.little);
+      var localOffset = data.getUint32(pos + 42, Endian.little);
+      final entryEnd = pos + 46 + nameLength + extraLength + commentLength;
+      if (entryEnd > central.length) {
+        throw _invalid('entrada do índice truncada.');
+      }
+      final nameBytes = central.sublist(pos + 46, pos + 46 + nameLength);
+      final name = _decodeName(nameBytes);
+      // Extra ZIP64 (id 0x0001): traz, nesta ordem, os campos que
+      // estouraram 32 bits (tamanho original, comprimido, offset).
+      if (uncompressedSize == 0xFFFFFFFF ||
+          compressedSize == 0xFFFFFFFF ||
+          localOffset == 0xFFFFFFFF) {
+        final extraStart = pos + 46 + nameLength;
+        var extraPos = extraStart;
+        final extraEnd = extraStart + extraLength;
+        while (extraPos + 4 <= extraEnd) {
+          final id = data.getUint16(extraPos, Endian.little);
+          final size = data.getUint16(extraPos + 2, Endian.little);
+          var fieldPos = extraPos + 4;
+          if (id == 0x0001) {
+            if (uncompressedSize == 0xFFFFFFFF) {
+              uncompressedSize = data.getUint64(fieldPos, Endian.little);
+              fieldPos += 8;
+            }
+            if (compressedSize == 0xFFFFFFFF) {
+              compressedSize = data.getUint64(fieldPos, Endian.little);
+              fieldPos += 8;
+            }
+            if (localOffset == 0xFFFFFFFF) {
+              localOffset = data.getUint64(fieldPos, Endian.little);
+            }
+          }
+          extraPos += 4 + size;
+        }
+      }
+      if (!name.endsWith('/')) {
+        result.add(
+          ZipEntryInfo(
+            name: name,
+            method: method,
+            compressedSize: compressedSize,
+            localHeaderOffset: localOffset,
+          ),
+        );
+      }
+      pos = entryEnd;
+    }
+    _entries = result;
+    return result;
   }
 
   /// Nome da entrada: tenta UTF-8 e cai para Latin-1 (ZIPs antigos),
@@ -188,49 +184,47 @@ class ZipStoredReader {
         'O pacote precisa ser ZIP SEM compressão (stored) — ver README.',
       );
     }
-    final raf = await file.open();
-    try {
-      final length = await raf.length();
-      if (entry.localHeaderOffset < 0 ||
-          entry.localHeaderOffset + 30 > length) {
-        throw _invalid('cabeçalho local fora do arquivo.');
-      }
-      await raf.setPosition(entry.localHeaderOffset);
-      final header = await raf.read(30);
-      if (header.length < 30) {
-        throw _invalid('cabeçalho local truncado.');
-      }
-      final data = ByteData.sublistView(header);
-      if (data.getUint32(0, Endian.little) != _localSignature) {
-        throw _invalid('cabeçalho local inválido.');
-      }
-      final nameLength = data.getUint16(26, Endian.little);
-      final extraLength = data.getUint16(28, Endian.little);
-      final dataStart = entry.localHeaderOffset + 30 + nameLength + extraLength;
-      if (dataStart + entry.compressedSize > length) {
-        throw _invalid('música truncada dentro do ZIP.');
-      }
-
-      await destination.parent.create(recursive: true);
-      final sink = destination.openWrite();
-      try {
-        await raf.setPosition(dataStart);
-        var remaining = entry.compressedSize;
-        const block = 256 * 1024;
-        while (remaining > 0) {
-          final chunk = await raf.read(remaining < block ? remaining : block);
-          if (chunk.isEmpty) {
-            throw _invalid('fim inesperado ao ler "${entry.name}".');
-          }
-          sink.add(chunk);
-          remaining -= chunk.length;
-        }
-      } finally {
-        await sink.close();
-      }
-      return destination;
-    } finally {
-      await raf.close();
+    final length = await source.length();
+    if (entry.localHeaderOffset < 0 ||
+        entry.localHeaderOffset + 30 > length) {
+      throw _invalid('cabeçalho local fora do arquivo.');
     }
+    final header = await source.readAt(entry.localHeaderOffset, 30);
+    if (header.length < 30) {
+      throw _invalid('cabeçalho local truncado.');
+    }
+    final data = ByteData.sublistView(header);
+    if (data.getUint32(0, Endian.little) != _localSignature) {
+      throw _invalid('cabeçalho local inválido.');
+    }
+    final nameLength = data.getUint16(26, Endian.little);
+    final extraLength = data.getUint16(28, Endian.little);
+    final dataStart = entry.localHeaderOffset + 30 + nameLength + extraLength;
+    if (dataStart + entry.compressedSize > length) {
+      throw _invalid('música truncada dentro do ZIP.');
+    }
+
+    await destination.parent.create(recursive: true);
+    final sink = destination.openWrite();
+    try {
+      var position = dataStart;
+      var remaining = entry.compressedSize;
+      const block = 256 * 1024;
+      while (remaining > 0) {
+        final chunk = await source.readAt(
+          position,
+          remaining < block ? remaining : block,
+        );
+        position += chunk.length;
+        if (chunk.isEmpty) {
+          throw _invalid('fim inesperado ao ler "${entry.name}".');
+        }
+        sink.add(chunk);
+        remaining -= chunk.length;
+      }
+    } finally {
+      await sink.close();
+    }
+    return destination;
   }
 }

@@ -18,8 +18,6 @@ dependencies:
   audio_service: ^0.18.15
   # Persistência leve de configurações e última estação.
   shared_preferences: ^2.3.2
-  # Seletor de pasta/arquivo para apontar o pacote de músicas.
-  file_picker: ^8.1.2
   # Permissões em tempo de execução: notificação de mídia (Android 13+)
   # e acesso aos arquivos do pacote na memória da multimídia/celular.
   permission_handler: ^11.3.1

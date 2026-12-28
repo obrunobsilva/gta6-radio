@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gta6_radio/data/package_importer.dart';
+import 'package:gta6_radio/data/package_source.dart';
 import 'package:gta6_radio/data/tar_reader.dart';
 import 'package:path/path.dart' as p;
 
@@ -217,6 +218,26 @@ void main() {
     );
   });
 
+  test('importa de fonte por offset, sem arquivo local', () async {
+    // Mesmo caminho do documento do seletor do sistema: leitura
+    // aleatória por offset, sem caminho no aparelho.
+    final tarBytes = buildTar({
+      'flash-fm/Artista - Musica.mp3': List.filled(3000, 3),
+    });
+    final importer = PackageImporter(
+      baseDirOverride: baseDir,
+      freeBytesProvider: () async => 10 * 1024 * 1024 * 1024,
+    );
+    final internal = await importer.importPackageSource(
+      _MemorySource(Uint8List.fromList(tarBytes)),
+      stationIds: stations,
+    );
+    final track = File(
+      p.join(internal.path, 'flash-fm', 'Artista - Musica.mp3'),
+    );
+    expect(await track.length(), 3000);
+  });
+
   test('remover apaga as músicas de dentro do app', () async {
     final importer = PackageImporter(
       baseDirOverride: baseDir,
@@ -227,4 +248,26 @@ void main() {
     await importer.removeInternal();
     expect(await importer.internalSize(), isNull);
   });
+}
+
+class _MemorySource implements PackageSource {
+  _MemorySource(this.bytes);
+
+  final Uint8List bytes;
+
+  @override
+  String get displayName => 'gta6-radio-data.tar';
+
+  @override
+  Future<int> length() async => bytes.length;
+
+  @override
+  Future<Uint8List> readAt(int offset, int count) async {
+    if (offset >= bytes.length) return Uint8List(0);
+    final end = offset + count > bytes.length ? bytes.length : offset + count;
+    return Uint8List.sublistView(bytes, offset, end);
+  }
+
+  @override
+  Future<void> close() async {}
 }

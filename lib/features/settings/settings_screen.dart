@@ -1,12 +1,13 @@
 import 'dart:io';
 
-import 'package:file_picker/file_picker.dart';
 // material.dart (não material_ui) p/ compatibilidade com Flutter >= 3.27.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../../data/package_importer.dart';
+import '../../data/package_source.dart';
 import '../../data/stations_catalog.dart';
 import '../../domain/models/app_settings.dart';
 import '../../domain/models/station.dart';
@@ -199,153 +200,92 @@ class _SettingsScreenState extends State<SettingsScreen> {
     }
   }
 
-  /// Existir e ter tamanho não basta: sem permissão de
-  /// armazenamento, o Android deixa ver o arquivo na pasta
-  /// Downloads mas nega a abertura (errno 13). Só aceita o
-  /// arquivo se der pra ler de verdade.
-  Future<bool> _isReadable(File file) async {
-    RandomAccessFile? handle;
-    try {
-      handle = await file.open();
-      await handle.readByte();
-      return true;
-    } catch (_) {
-      return false;
-    } finally {
-      try {
-        await handle?.close();
-      } catch (_) {}
-    }
-  }
-
-  void _showImportMessage(String message, {bool failed = false}) {
-    if (!mounted) return;
-    setState(() {
-      _importMessage = message;
-      _importFailed = failed;
-    });
-    // SnackBar também: a mensagem no cartão pode ficar fora da
-    // área visível se a lista estiver rolada.
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          message,
-          style: const TextStyle(fontFamily: _Neutral.font, fontSize: 16),
-        ),
-        backgroundColor: _Neutral.card,
-        duration: const Duration(seconds: 6),
-      ),
-    );
-  }
-
-  /// Reserva quando o seletor não entrega caminho utilizável: no
-  /// Android ele copia o arquivo escolhido para o cache do app, e
-  /// com um .tar de ~4 GB essa cópia pode falhar ou voltar vazia.
-  /// Com acesso amplo ao armazenamento, o arquivo na pasta
-  /// Downloads é lido direto, sem cópia.
-  Future<File?> _dataFileInDownloads() async {
-    const candidates = [
-      '/storage/emulated/0/Download/gta6-radio-data.tar',
-      '/storage/emulated/0/Downloads/gta6-radio-data.tar',
-      '/sdcard/Download/gta6-radio-data.tar',
-    ];
-    for (final candidate in candidates) {
-      final file = File(candidate);
-      try {
-        if (await file.exists() &&
-            await file.length() > 0 &&
-            await _isReadable(file)) {
-          return file;
-        }
-      } catch (_) {}
-    }
-    // Arquivo existe mas sem permissão de leitura: volta null e
-    // o fluxo cai pro seletor de arquivos do sistema, que entrega
-    // o acesso pela escolha do usuário.
-    return null;
-  }
-
   String _friendlyImportError(Object error) {
+    if (error is PlatformException) {
+      return 'Não consegui ler o arquivo escolhido. Tente de novo '
+          'ou use "Procurar nas pastas do aparelho".';
+    }
     final text = error.toString();
     final denied = text.contains('Permission denied') ||
         text.contains('errno = 13') ||
         (error is FileSystemException && error.osError?.errorCode == 13);
     if (denied) {
-      return 'Sem permissão para ler o arquivo de músicas. '
-          'Permita o acesso ao armazenamento nas configurações '
-          'do aparelho e toque em Carregar músicas de novo.';
+      return 'Sem permissão para ler esse arquivo. Escolha pelo '
+          'seletor de arquivos, que libera a leitura em qualquer '
+          'pasta, ou permita o acesso ao armazenamento.';
     }
     if (error is FileSystemException) {
       return 'Não consegui ler o arquivo de músicas. Confira se '
-          'o gta6-radio-data.tar está no aparelho e tente de novo.';
+          'ele está no aparelho e tente de novo.';
     }
     return text.replaceFirst('FormatException: ', '');
   }
 
+  /// De onde vem o pacote: seletor do sistema (qualquer pasta,
+  /// sem permissão e sem copiar o arquivo) ou navegador interno
+  /// de pastas, para aparelho sem seletor utilizável.
+  Future<PackageSource?> _choosePackageSource() async {
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (context) => Theme(
+        data: _neutralTheme(context),
+        child: AlertDialog(
+          title: const Text('Carregar músicas'),
+          content: const Text(
+            'Escolha o gta6-radio-data.tar em qualquer pasta do '
+            'aparelho, do pendrive ou do cartão.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(),
+              child: const Text('Cancelar'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.of(context).pop('browser'),
+              child: const Text('Procurar nas pastas'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop('picker'),
+              child: const Text('Escolher arquivo'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (!mounted || choice == null) return null;
+    if (choice == 'picker') {
+      try {
+        return await pickPackageDocument();
+      } catch (_) {
+        // Multimídia sem seletor do sistema: cai para o navegador
+        // interno em vez de terminar em erro.
+        if (!mounted) return null;
+        _showImportMessage(
+          'Este aparelho não abriu o seletor de arquivos. '
+          'Procurando nas pastas dele.',
+        );
+      }
+    }
+    await _requestFilePermissions();
+    if (!mounted) return null;
+    final file = await Navigator.of(context).push<File>(
+      MaterialPageRoute(
+        builder: (context) => Theme(
+          data: _neutralTheme(context),
+          child: const _FolderBrowserPage(),
+        ),
+      ),
+    );
+    return file == null ? null : FilePackageSource(file);
+  }
+
   Future<void> _importPackage() async {
     if (_importing) return;
+    PackageSource? source;
     try {
-      await _requestFilePermissions();
-      // Cópia antiga do seletor no cache pode ocupar o tamanho do
-      // .tar inteiro; limpa antes pra não lotar o aparelho.
-      try {
-        await FilePicker.platform.clearTemporaryFiles();
-      } catch (_) {}
-      // Arquivo já em Downloads é lido direto, sem o seletor copiar
-      // ~5 GB para o cache (tar + cópia lotava o emulador).
-      File? source = await _dataFileInDownloads();
-      if (source == null) {
-        try {
-          final result = await FilePicker.platform.pickFiles(
-            dialogTitle: 'Arquivo de data (gta6-radio-data.tar)',
-            type: FileType.custom,
-            allowedExtensions: ['tar', 'zip'],
-            allowMultiple: false,
-            withData: false,
-          );
-          // Cancelar a seleção volta sem aviso, como esperado.
-          if (result == null) return;
-          final picked =
-              result.files.isEmpty ? null : result.files.first;
-          final path = picked?.path;
-          if (path != null && path.isNotEmpty) {
-            final file = File(path);
-            if (await file.exists() && await _isReadable(file)) {
-              source = file;
-            }
-          }
-          // Selecionou, mas o seletor não entregou caminho válido
-          // (cópia para o cache falhou): tenta o arquivo direto da
-          // pasta Downloads antes de desistir.
-          source ??= await _dataFileInDownloads();
-          if (source == null) {
-            _showImportMessage(
-              'Não consegui ler o arquivo selecionado. Permita o '
-              'acesso ao armazenamento nas configurações do '
-              'aparelho, ou copie o gta6-radio-data.tar para a '
-              'pasta Downloads e tente de novo.',
-              failed: true,
-            );
-            return;
-          }
-        } catch (_) {
-          // O seletor em si falhou (ex.: sem espaço para copiar o
-          // .tar para o cache): mesma reserva da pasta Downloads.
-          source = await _dataFileInDownloads();
-          if (source == null) {
-            _showImportMessage(
-              'Não consegui abrir o seletor de arquivos. Copie o '
-              'gta6-radio-data.tar para a pasta Downloads do aparelho '
-              'e tente de novo.',
-              failed: true,
-            );
-            return;
-          }
-        }
-      }
-      final sourceFile = source;
-      if (!mounted) return;
-      final size = await sourceFile.length();
+      source = await _choosePackageSource();
+      if (source == null || !mounted) return;
+      final size = await source.length();
       if (!mounted) return;
       final confirmed = await showDialog<bool>(
         context: context,
@@ -354,10 +294,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
           child: AlertDialog(
             title: const Text('Carregar músicas'),
             content: Text(
-              'As músicas (${formatBytes(size)}) serão extraídas para '
-              'dentro do aplicativo. Depois disso o arquivo .tar pode '
-              'ser apagado sem a rádio parar. A extração pode demorar '
-              'um pouco.',
+              'As músicas de ${source!.displayName}'
+              '${size > 0 ? ' (${formatBytes(size)})' : ''} serão '
+              'extraídas para dentro do aplicativo. Depois disso o '
+              'arquivo pode ser apagado sem a rádio parar. '
+              'A extração pode demorar um pouco.',
             ),
             actions: [
               TextButton(
@@ -385,8 +326,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         _importMessage = null;
         _importFailed = false;
       });
-      final internal = await _importer.importPackage(
-        sourceFile,
+      final internal = await _importer.importPackageSource(
+        source,
         stationIds: kStations.map((station) => station.id).toSet(),
         onProgress: (progress) {
           if (mounted) setState(() => _importProgress = progress);
@@ -400,11 +341,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         rescanLibrary: true,
       );
+      _showImportMessage('Músicas carregadas. Pode apagar o arquivo.');
     } catch (e) {
       // Nenhum caminho termina em silêncio: qualquer falha vira
       // mensagem visível na tela, em português e sem erro cru.
       _showImportMessage(_friendlyImportError(e), failed: true);
     } finally {
+      await source?.close();
       if (mounted && _importing) setState(() => _importing = false);
       await _refreshInternal();
     }
@@ -928,5 +871,255 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       ),
     ]);
+  }
+}
+
+/// Navegador interno de pastas: reserva para aparelho cujo
+/// seletor do sistema não abre. Mostra pastas e arquivos
+/// .tar/.zip da memória interna, do pendrive e do cartão.
+class _FolderBrowserPage extends StatefulWidget {
+  const _FolderBrowserPage();
+
+  @override
+  State<_FolderBrowserPage> createState() => _FolderBrowserPageState();
+}
+
+class _FolderBrowserPageState extends State<_FolderBrowserPage> {
+  Directory? _current;
+  List<FileSystemEntity> _entries = const [];
+  String? _error;
+  bool _loading = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _openInitial();
+  }
+
+  Future<List<Directory>> _roots() async {
+    final roots = <Directory>[];
+    for (final path in ['/storage/emulated/0', '/sdcard']) {
+      final dir = Directory(path);
+      if (await dir.exists() &&
+          !roots.any((root) => root.path == dir.path)) {
+        roots.add(dir);
+      }
+    }
+    try {
+      await for (final entity in Directory('/storage').list()) {
+        if (entity is Directory &&
+            !entity.path.endsWith('/emulated') &&
+            !entity.path.endsWith('/self') &&
+            !roots.any((root) => root.path == entity.path)) {
+          roots.add(entity);
+        }
+      }
+    } catch (_) {}
+    return roots;
+  }
+
+  Future<void> _openInitial() async {
+    final roots = await _roots();
+    if (roots.isEmpty) {
+      if (mounted) {
+        setState(() {
+          _loading = false;
+          _error = 'Não encontrei nenhuma pasta de arquivos '
+              'neste aparelho.';
+        });
+      }
+      return;
+    }
+    await _open(roots.first);
+  }
+
+  Future<void> _open(Directory dir) async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
+    try {
+      final entries = <FileSystemEntity>[];
+      await for (final entity in dir.list(followLinks: false)) {
+        if (entity is Directory) {
+          entries.add(entity);
+        } else if (entity is File) {
+          final lower = entity.path.toLowerCase();
+          if (lower.endsWith('.tar') || lower.endsWith('.zip')) {
+            entries.add(entity);
+          }
+        }
+      }
+      entries.sort((a, b) {
+        final aDir = a is Directory;
+        final bDir = b is Directory;
+        if (aDir != bDir) return aDir ? -1 : 1;
+        return a.path.toLowerCase().compareTo(b.path.toLowerCase());
+      });
+      if (mounted) {
+        setState(() {
+          _current = dir;
+          _entries = entries;
+          _loading = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _current = dir;
+          _entries = const [];
+          _loading = false;
+          _error = 'Sem permissão para abrir esta pasta. Permita '
+              'o acesso ao armazenamento nas configurações do '
+              'aparelho ou escolha o arquivo pelo seletor.';
+        });
+      }
+    }
+  }
+
+  String _nameOf(FileSystemEntity entity) {
+    final parts = entity.path.split('/').where((part) => part.isNotEmpty);
+    return parts.isEmpty ? entity.path : parts.last;
+  }
+
+  Future<void> _goUp() async {
+    final current = _current;
+    if (current == null) return;
+    final roots = await _roots();
+    if (roots.any((root) => root.path == current.path)) {
+      // Na raiz de um volume: oferece os outros volumes, se houver.
+      if (roots.length > 1 && mounted) {
+        final chosen = await showDialog<Directory>(
+          context: context,
+          builder: (context) => SimpleDialog(
+            title: const Text('Onde procurar'),
+            children: [
+              for (final root in roots)
+                SimpleDialogOption(
+                  onPressed: () => Navigator.of(context).pop(root),
+                  child: Text(
+                    root.path == '/storage/emulated/0' ||
+                            root.path == '/sdcard'
+                        ? 'Memória do aparelho'
+                        : 'Pendrive / cartão (${_nameOf(root)})',
+                    style: const TextStyle(
+                      fontFamily: _Neutral.font,
+                      fontSize: 17,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+        if (chosen != null) await _open(chosen);
+      }
+      return;
+    }
+    await _open(current.parent);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final current = _current;
+    return Scaffold(
+      backgroundColor: _Neutral.background,
+      appBar: AppBar(
+        backgroundColor: _Neutral.background,
+        foregroundColor: _Neutral.text,
+        title: Text(
+          current?.path ?? 'Procurar músicas',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(
+            fontFamily: _Neutral.font,
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
+          ),
+        ),
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back),
+          tooltip: 'Voltar',
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.drive_folder_upload),
+            tooltip: 'Pasta acima / outro volume',
+            onPressed: _goUp,
+          ),
+        ],
+      ),
+      body: _loading
+          ? const Center(child: CircularProgressIndicator())
+          : _error != null
+              ? Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Text(
+                    _error!,
+                    style: const TextStyle(
+                      fontFamily: _Neutral.font,
+                      fontSize: 17,
+                      color: _Neutral.muted,
+                    ),
+                  ),
+                )
+              : _entries.isEmpty
+                  ? const Padding(
+                      padding: EdgeInsets.all(24),
+                      child: Text(
+                        'Nenhuma pasta ou arquivo .tar/.zip aqui.',
+                        style: TextStyle(
+                          fontFamily: _Neutral.font,
+                          fontSize: 17,
+                          color: _Neutral.muted,
+                        ),
+                      ),
+                    )
+                  : ListView.builder(
+                      itemCount: _entries.length,
+                      itemBuilder: (context, index) {
+                        final entity = _entries[index];
+                        final isDir = entity is Directory;
+                        return ListTile(
+                          leading: Icon(
+                            isDir ? Icons.folder : Icons.inventory_2,
+                            color: _Neutral.muted,
+                          ),
+                          title: Text(
+                            _nameOf(entity),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(
+                              fontFamily: _Neutral.font,
+                              fontSize: 18,
+                              color: _Neutral.text,
+                            ),
+                          ),
+                          subtitle: isDir
+                              ? null
+                              : FutureBuilder<int>(
+                                  future: (entity as File).length(),
+                                  builder: (context, snapshot) => Text(
+                                    snapshot.hasData
+                                        ? formatBytes(snapshot.data!)
+                                        : '',
+                                    style: const TextStyle(
+                                      fontFamily: _Neutral.font,
+                                      fontSize: 14,
+                                      color: _Neutral.faint,
+                                    ),
+                                  ),
+                                ),
+                          onTap: () {
+                            if (isDir) {
+                              _open(entity as Directory);
+                            } else {
+                              Navigator.of(context).pop(entity as File);
+                            }
+                          },
+                        );
+                      },
+                    ),
+    );
   }
 }
