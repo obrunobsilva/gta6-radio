@@ -23,7 +23,7 @@ class RadioHeader extends StatelessWidget {
 
   final bool compact;
 
-  /// Celular em pé: com aviso no topo, o texto da direita sai e
+  /// Celular em pé: "VICE CITY, LEONIDA" vai no topo de tudo e
   /// o aviso estica da logo até a engrenagem.
   final bool portrait;
 
@@ -31,6 +31,76 @@ class RadioHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final total = controller.library?.totalTracks ?? 0;
     final stretchMessage = portrait && controller.errorMessage != null;
+    final row = Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        // Logo do GTA VI (transparente) no topo, sem texto.
+        Image.asset(
+          'assets/icon/gta_vi_logo.png',
+          height: compact ? 48 : 80,
+          fit: BoxFit.contain,
+          errorBuilder: (_, __, ___) => SizedBox(
+            height: compact ? 48 : 80,
+          ),
+        ),
+        // Aviso no espação do topo, entre a logo e as
+        // configurações: não ocupa altura da fileira.
+        Expanded(
+          child: _HeaderMessage(
+            controller: controller,
+            stretch: stretchMessage,
+          ),
+        ),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: [
+            if (!portrait) ...[
+              const Text(
+                'VICE CITY, LEONIDA',
+                style: TextStyle(
+                  color: Colors.white,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 1.4,
+                  shadows: [Shadow(color: Colors.black54, blurRadius: 6)],
+                ),
+              ),
+              if (total > 0)
+                Text(
+                  '$total músicas',
+                  style: const TextStyle(
+                    color: Colors.white70,
+                    fontSize: 12,
+                    shadows: [Shadow(color: Colors.black54, blurRadius: 6)],
+                  ),
+                ),
+              SizedBox(height: compact ? 4 : 8),
+            ],
+            Material(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(4),
+              child: InkWell(
+                borderRadius: BorderRadius.circular(4),
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => SettingsScreen(controller: controller),
+                  ),
+                ),
+                child: SizedBox(
+                  width: compact ? 40 : 60,
+                  height: compact ? 40 : 60,
+                  child: Icon(
+                    Icons.settings,
+                    color: Colors.black87,
+                    size: compact ? 24 : 32,
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
     return Padding(
       padding: EdgeInsets.fromLTRB(
         compact ? 16 : 24,
@@ -38,33 +108,16 @@ class RadioHeader extends StatelessWidget {
         compact ? 12 : 24,
         0,
       ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          // Logo do GTA VI (transparente) no topo, sem texto.
-          Image.asset(
-            'assets/icon/gta_vi_logo.png',
-            height: compact ? 48 : 80,
-            fit: BoxFit.contain,
-            errorBuilder: (_, __, ___) => SizedBox(
-              height: compact ? 48 : 80,
-            ),
-          ),
-          // Aviso no espação do topo, entre a logo e as
-          // configurações: não ocupa altura da fileira.
-          Expanded(
-            child: _HeaderMessage(
-              controller: controller,
-              stretch: stretchMessage,
-            ),
-          ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
-            children: [
-              if (!stretchMessage) ...[
-                const Text(
-                  'VICE CITY, LEONIDA',
-                  style: TextStyle(
+      child: portrait
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  total > 0
+                      ? 'VICE CITY, LEONIDA · $total músicas'
+                      : 'VICE CITY, LEONIDA',
+                  textAlign: TextAlign.right,
+                  style: const TextStyle(
                     color: Colors.white,
                     fontSize: 11,
                     fontWeight: FontWeight.w700,
@@ -72,42 +125,11 @@ class RadioHeader extends StatelessWidget {
                     shadows: [Shadow(color: Colors.black54, blurRadius: 6)],
                   ),
                 ),
-                if (total > 0)
-                  Text(
-                    '$total músicas',
-                    style: const TextStyle(
-                      color: Colors.white70,
-                      fontSize: 12,
-                      shadows: [Shadow(color: Colors.black54, blurRadius: 6)],
-                    ),
-                  ),
-                SizedBox(height: compact ? 4 : 8),
+                const SizedBox(height: 4),
+                row,
               ],
-              Material(
-                color: Colors.white,
-                borderRadius: BorderRadius.circular(4),
-                child: InkWell(
-                  borderRadius: BorderRadius.circular(4),
-                  onTap: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => SettingsScreen(controller: controller),
-                    ),
-                  ),
-                  child: SizedBox(
-                    width: compact ? 40 : 60,
-                    height: compact ? 40 : 60,
-                    child: Icon(
-                      Icons.settings,
-                      color: Colors.black87,
-                      size: compact ? 24 : 32,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
+            )
+          : row,
     );
   }
 }
@@ -127,8 +149,11 @@ class _HeaderMessage extends StatelessWidget {
   Widget build(BuildContext context) {
     final message = controller.errorMessage;
     if (message == null) return const SizedBox.shrink();
+    // Vertical: quebra fixa em duas linhas, sem traço.
     final text = message.startsWith('Nenhum pacote')
-        ? 'Nenhum pacote de músicas — carregue nas Configurações'
+        ? (stretch
+            ? 'Nenhum pacote de músicas.\nCarregue nas Configurações'
+            : 'Nenhum pacote de músicas. Carregue nas Configurações')
         : message;
     return Container(
       margin: EdgeInsets.symmetric(horizontal: stretch ? 8 : 16),
