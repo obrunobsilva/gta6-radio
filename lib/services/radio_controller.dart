@@ -14,6 +14,7 @@ import '../domain/models/station.dart';
 import '../domain/models/track_ref.dart';
 import 'equalizer_service.dart';
 import 'radio_audio_handler.dart';
+import 'tuning_noise.dart';
 
 /// Onde a estação estava ao sair dela: ela "continua tocando" e a
 /// posição avança pelo tempo fora.
@@ -39,6 +40,7 @@ class RadioController extends ChangeNotifier {
 
   final RadioAudioHandler handler;
   final EqualizerService equalizer;
+  final TuningNoise _noise = TuningNoise();
   final AudioPlayer player;
   final SettingsRepository _settingsRepo = SettingsRepository();
   final Random _random = Random();
@@ -80,6 +82,7 @@ class RadioController extends ChangeNotifier {
     // aparece de cara, mesmo antes/sem pacote de músicas.
     currentStation = _initialStation();
     await equalizer.init(settings.eqGainsDb);
+    await _noise.init();
 
     handler.onSkipNext = next;
     handler.onSkipPrevious = previous;
@@ -169,6 +172,12 @@ class RadioController extends ChangeNotifier {
   /// estação "estava tocando".
   Future<void> tune(Station station) async {
     if (currentStation?.id == station.id && currentTrack != null) return;
+    // Chiado só em troca de verdade: já havia estação tocando e a
+    // nova tem músicas (na abertura e ao trocar o pacote, não).
+    final withNoise = currentStation != null &&
+        currentTrack != null &&
+        currentStation!.id != station.id &&
+        trackCountOf(station.id) > 0;
     _rememberCurrent();
     currentStation = station;
     settings = settings.copyWith(lastStationId: station.id);
@@ -183,12 +192,13 @@ class RadioController extends ChangeNotifier {
         duration: memory.duration,
       );
       if (advanced != null) {
-        await _playTrack(memory.track, startAt: advanced);
+        await _playTrack(memory.track,
+            startAt: advanced, withNoise: withNoise);
         return;
       }
       // Passou do fim fora dela: próxima do loop, em ponto aleatório.
     }
-    await _advance(fromStart: false);
+    await _advance(fromStart: false, withNoise: withNoise);
   }
 
   /// Próxima do loop, do começo (pular é ação do usuário; ponto
@@ -212,7 +222,7 @@ class RadioController extends ChangeNotifier {
     await _playTrack(track, startAt: Duration.zero);
   }
 
-  Future<void> _advance({required bool fromStart}) async {
+  Future<void> _advance({required bool fromStart, bool withNoise = false}) async {
     final station = currentStation;
     if (station == null) return;
     final track = _bagFor(station.id).next();
@@ -223,16 +233,32 @@ class RadioController extends ChangeNotifier {
       notifyListeners();
       return;
     }
-    await _playTrack(track, startAt: fromStart ? Duration.zero : null);
+    await _playTrack(track,
+        startAt: fromStart ? Duration.zero : null, withNoise: withNoise);
   }
 
   /// Toca [track]. [startAt] null = ponto aleatório no meio da música.
-  Future<void> _playTrack(TrackRef track, {Duration? startAt}) async {
+  Future<void> _playTrack(TrackRef track,
+      {Duration? startAt, bool withNoise = false}) async {
     final station = currentStation;
     if (station == null || library == null) return;
     final generation = ++_generation;
     bool stale() =>
         generation != _generation || currentStation?.id != station.id;
+    // Com chiado: a estação antiga corta, o chiado começa na hora e
+    // a música nova carrega em paralelo. Se o carregamento demorar
+    // mais que um ciclo, o chiado repete até a música estar pronta,
+    // para nunca sobrar buraco de silêncio entre chiado e música.
+    var loaded = false;
+    Future<void>? noiseCycles;
+    if (withNoise && _noise.available) {
+      await player.pause();
+      noiseCycles = () async {
+        while (!loaded && !stale()) {
+          await _noise.playCycle();
+        }
+      }();
+    }
     try {
       final path = await library!.playablePath(track);
       if (stale()) return;
@@ -254,10 +280,15 @@ class RadioController extends ChangeNotifier {
       );
       errorMessage = null;
       notifyListeners();
+      // Música entra junto com a resolução do chiado.
+      loaded = true;
+      if (noiseCycles != null) await noiseCycles;
+      if (stale()) return;
       // Não aguardar play(): no just_audio o Future só completa ao
       // pausar/terminar; aguardar travaria troca de estação e próxima.
       unawaited(player.play());
     } catch (e) {
+      loaded = true;
       if (stale()) return;
       errorMessage = _friendlyError(e);
       notifyListeners();
@@ -322,6 +353,7 @@ class RadioController extends ChangeNotifier {
 
   @override
   void dispose() {
+    unawaited(_noise.dispose());
     _stateSub?.cancel();
     _playingSub?.cancel();
     super.dispose();
