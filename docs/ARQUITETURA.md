@@ -21,7 +21,6 @@ lib/
     radio_controller.dart    # cérebro: sintonia, loop, memória, settings
     radio_audio_handler.dart # foreground service + notificação de mídia
     equalizer_service.dart   # equalizador do Android dentro do app
-    tuning_noise.dart        # chiado de sintonia sintetizado
   features/
     radio/                   # tela principal, layouts por breakpoint e widgets
     settings/                # tela de configurações

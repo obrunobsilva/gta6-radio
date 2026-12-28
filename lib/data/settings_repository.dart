@@ -7,7 +7,6 @@ class SettingsRepository {
   static const _kSourceType = 'source_type';
   static const _kSourcePath = 'source_path';
   static const _kDisabled = 'disabled_stations';
-  static const _kNoise = 'tuning_noise';
   static const _kLastStation = 'last_station_id';
   static const _kEqPreset = 'eq_preset';
   static const _kEqGains = 'eq_gains_db';
@@ -26,7 +25,6 @@ class SettingsRepository {
       disabledStationIds: (prefs.getStringList(_kDisabled) ?? const [])
           .where((id) => stationById(id) != null)
           .toSet(),
-      tuningNoise: prefs.getBool(_kNoise) ?? true,
       // Última estação fora do catálogo vira null (controller sintoniza
       // a primeira visível com músicas).
       lastStationId: stationById(prefs.getString(_kLastStation) ?? '')?.id,
@@ -54,7 +52,6 @@ class SettingsRepository {
       _kDisabled,
       settings.disabledStationIds.toList(),
     );
-    await prefs.setBool(_kNoise, settings.tuningNoise);
     if (settings.lastStationId != null) {
       await prefs.setString(_kLastStation, settings.lastStationId!);
     } else {

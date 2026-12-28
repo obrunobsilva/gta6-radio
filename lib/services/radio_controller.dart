@@ -14,7 +14,6 @@ import '../domain/models/station.dart';
 import '../domain/models/track_ref.dart';
 import 'equalizer_service.dart';
 import 'radio_audio_handler.dart';
-import 'tuning_noise.dart';
 
 /// Onde a estação estava ao sair dela: ela "continua tocando" e a
 /// posição avança pelo tempo fora.
@@ -42,7 +41,6 @@ class RadioController extends ChangeNotifier {
   final EqualizerService equalizer;
   final AudioPlayer player;
   final SettingsRepository _settingsRepo = SettingsRepository();
-  final TuningNoise _noise = TuningNoise();
   final Random _random = Random();
 
   AppSettings settings = const AppSettings();
@@ -131,7 +129,7 @@ class RadioController extends ChangeNotifier {
               (s) => trackCountOf(s.id) > 0,
               orElse: () => visibleStations.first,
             );
-      await tune(target, playNoise: false);
+      await tune(target);
     }
     notifyListeners();
   }
@@ -169,16 +167,12 @@ class RadioController extends ChangeNotifier {
 
   /// Sintoniza: entra em ponto aleatório ou continua de onde a
   /// estação "estava tocando".
-  Future<void> tune(Station station, {bool playNoise = true}) async {
+  Future<void> tune(Station station) async {
     if (currentStation?.id == station.id && currentTrack != null) return;
     _rememberCurrent();
     currentStation = station;
     settings = settings.copyWith(lastStationId: station.id);
     unawaited(_settingsRepo.save(settings));
-
-    if (playNoise && settings.tuningNoise) {
-      unawaited(_noise.play());
-    }
 
     final memory = _memory[station.id];
     if (memory != null) {
@@ -322,7 +316,7 @@ class RadioController extends ChangeNotifier {
       currentStation = null;
       currentTrack = null;
       _history.clear();
-      await tune(target, playNoise: false);
+      await tune(target);
     }
   }
 
@@ -330,7 +324,6 @@ class RadioController extends ChangeNotifier {
   void dispose() {
     _stateSub?.cancel();
     _playingSub?.cancel();
-    unawaited(_noise.dispose());
     super.dispose();
   }
 }

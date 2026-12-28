@@ -10,7 +10,6 @@ class AppSettings {
     this.sourceType = MusicSourceType.zipFile,
     this.sourcePath = '',
     this.disabledStationIds = const <String>{},
-    this.tuningNoise = true,
     this.lastStationId,
     this.eqPreset = 'Carro',
     this.eqGainsDb = const <double>[0, 0, 0, 0, 0],
@@ -22,8 +21,6 @@ class AppSettings {
 
   final Set<String> disabledStationIds;
 
-  final bool tuningNoise;
-
   final String? lastStationId;
 
   final String eqPreset;
@@ -34,7 +31,6 @@ class AppSettings {
     MusicSourceType? sourceType,
     String? sourcePath,
     Set<String>? disabledStationIds,
-    bool? tuningNoise,
     String? lastStationId,
     String? eqPreset,
     List<double>? eqGainsDb,
@@ -43,7 +39,6 @@ class AppSettings {
       sourceType: sourceType ?? this.sourceType,
       sourcePath: sourcePath ?? this.sourcePath,
       disabledStationIds: disabledStationIds ?? this.disabledStationIds,
-      tuningNoise: tuningNoise ?? this.tuningNoise,
       lastStationId: lastStationId ?? this.lastStationId,
       eqPreset: eqPreset ?? this.eqPreset,
       eqGainsDb: eqGainsDb ?? this.eqGainsDb,
