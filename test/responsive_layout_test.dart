@@ -58,14 +58,8 @@ void main() {
         radioLayoutForSize(const Size(800, 360)),
         RadioLayoutKind.landscapePhone,
       );
-      expect(
-        radioLayoutForSize(const Size(1280, 720)),
-        RadioLayoutKind.wide,
-      );
-      expect(
-        radioLayoutForSize(const Size(1920, 1080)),
-        RadioLayoutKind.wide,
-      );
+      expect(radioLayoutForSize(const Size(1280, 720)), RadioLayoutKind.wide);
+      expect(radioLayoutForSize(const Size(1920, 1080)), RadioLayoutKind.wide);
       expect(
         radioLayoutForSize(const Size(390, 844)),
         RadioLayoutKind.portraitPhone,
@@ -82,10 +76,8 @@ void main() {
 
   group('stationViewportFraction', () {
     test('paisagem e tela larga mostram ~5 estações', () {
-      final portrait =
-          stationViewportFraction(RadioLayoutKind.portraitPhone);
-      final landscape =
-          stationViewportFraction(RadioLayoutKind.landscapePhone);
+      final portrait = stationViewportFraction(RadioLayoutKind.portraitPhone);
+      final landscape = stationViewportFraction(RadioLayoutKind.landscapePhone);
       final wide = stationViewportFraction(RadioLayoutKind.wide);
       expect(portrait, greaterThan(wide));
       // ~5 cartões visíveis na fileira.

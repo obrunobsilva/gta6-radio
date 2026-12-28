@@ -12,7 +12,6 @@ import '../../domain/models/app_settings.dart';
 import '../../domain/models/station.dart';
 import '../../services/radio_controller.dart';
 
-
 /// Paleta neutra das Configurações: escuro profissional, sem o
 /// rosa/azul da tela da rádio. Fonte condensada, a mesma dos
 /// nomes de estação/música.
@@ -188,8 +187,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     try {
       await Permission.manageExternalStorage.request();
       await Permission.audio.request();
-    } catch (_) {
-    }
+    } catch (_) {}
   }
 
   Future<void> _importPackage() async {
@@ -210,23 +208,23 @@ class _SettingsScreenState extends State<SettingsScreen> {
       builder: (context) => Theme(
         data: _neutralTheme(context),
         child: AlertDialog(
-        title: const Text('Carregar músicas'),
-        content: Text(
-          'As músicas (${formatBytes(size)}) serão extraídas para '
-          'dentro do aplicativo. Depois disso o arquivo .tar pode '
-          'ser apagado sem a rádio parar. A extração pode demorar '
-          'um pouco.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancelar'),
+          title: const Text('Carregar músicas'),
+          content: Text(
+            'As músicas (${formatBytes(size)}) serão extraídas para '
+            'dentro do aplicativo. Depois disso o arquivo .tar pode '
+            'ser apagado sem a rádio parar. A extração pode demorar '
+            'um pouco.',
           ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Carregar'),
-          ),
-        ],
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('Carregar'),
+            ),
+          ],
         ),
       ),
     );
@@ -293,21 +291,21 @@ class _SettingsScreenState extends State<SettingsScreen> {
       builder: (context) => Theme(
         data: _neutralTheme(context),
         child: AlertDialog(
-        title: const Text('Remover músicas do app'),
-        content: const Text(
-          'As músicas guardadas dentro do app serão apagadas. '
-          'Para ouvir de novo, carregue o arquivo de data outra vez.',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(false),
-            child: const Text('Cancelar'),
+          title: const Text('Remover músicas do app'),
+          content: const Text(
+            'As músicas guardadas dentro do app serão apagadas. '
+            'Para ouvir de novo, carregue o arquivo de data outra vez.',
           ),
-          FilledButton(
-            onPressed: () => Navigator.of(context).pop(true),
-            child: const Text('Remover'),
-          ),
-        ],
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(context).pop(false),
+              child: const Text('Cancelar'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(context).pop(true),
+              child: const Text('Remover'),
+            ),
+          ],
         ),
       ),
     );
@@ -447,9 +445,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           style: TextStyle(
             fontFamily: _Neutral.font,
             fontSize: 15,
-            color: _importFailed
-                ? _Neutral.error
-                : _Neutral.text,
+            color: _importFailed ? _Neutral.error : _Neutral.text,
           ),
         ),
       ],
@@ -526,7 +522,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
             'Escolha o gta6-radio-data.tar (~4 GB): as músicas são '
             'extraídas para dentro do aplicativo. Depois pode '
             'apagar o arquivo .tar sem a rádio parar.',
-            style: const TextStyle(
+            style: TextStyle(
               fontFamily: _Neutral.font,
               fontSize: 16,
               color: _Neutral.muted,
@@ -700,7 +696,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Widget _equalizerCard() {
-    const labels = ['Graves', 'Graves-médios', 'Médios', 'Médios-agudos', 'Agudos'];
+    const labels = [
+      'Graves',
+      'Graves-médios',
+      'Médios',
+      'Médios-agudos',
+      'Agudos'
+    ];
     return _card([
       Wrap(
         spacing: 10,
