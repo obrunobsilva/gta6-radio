@@ -190,56 +190,148 @@ class _SettingsScreenState extends State<SettingsScreen> {
     } catch (_) {}
   }
 
-  Future<void> _importPackage() async {
-    await _requestFilePermissions();
-    final result = await FilePicker.platform.pickFiles(
-      dialogTitle: 'Arquivo de data (gta6-radio-data.tar)',
-      type: FileType.custom,
-      allowedExtensions: ['tar', 'zip'],
-    );
-    final files = result?.files ?? const [];
-    final path = files.isEmpty ? null : files.first.path;
-    if (path == null || path.isEmpty || !mounted) return;
-    final source = File(path);
-    final size = await source.exists() ? await source.length() : 0;
+  void _showImportMessage(String message, {bool failed = false}) {
     if (!mounted) return;
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (context) => Theme(
-        data: _neutralTheme(context),
-        child: AlertDialog(
-          title: const Text('Carregar músicas'),
-          content: Text(
-            'As músicas (${formatBytes(size)}) serão extraídas para '
-            'dentro do aplicativo. Depois disso o arquivo .tar pode '
-            'ser apagado sem a rádio parar. A extração pode demorar '
-            'um pouco.',
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(false),
-              child: const Text('Cancelar'),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(context).pop(true),
-              child: const Text('Carregar'),
-            ),
-          ],
+    setState(() {
+      _importMessage = message;
+      _importFailed = failed;
+    });
+    // SnackBar também: a mensagem no cartão pode ficar fora da
+    // área visível se a lista estiver rolada.
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          message,
+          style: const TextStyle(fontFamily: _Neutral.font, fontSize: 16),
         ),
+        backgroundColor: _Neutral.card,
+        duration: const Duration(seconds: 6),
       ),
     );
-    if (confirmed != true || !mounted) return;
+  }
 
-    setState(() {
-      _importing = true;
-      _importProgress = 0;
-      _cancelImport = false;
-      _importMessage = null;
-      _importFailed = false;
-    });
+  /// Reserva quando o seletor não entrega caminho utilizável: no
+  /// Android ele copia o arquivo escolhido para o cache do app, e
+  /// com um .tar de ~4 GB essa cópia pode falhar ou voltar vazia.
+  /// Com acesso amplo ao armazenamento, o arquivo na pasta
+  /// Downloads é lido direto, sem cópia.
+  Future<File?> _dataFileInDownloads() async {
+    const candidates = [
+      '/storage/emulated/0/Download/gta6-radio-data.tar',
+      '/storage/emulated/0/Downloads/gta6-radio-data.tar',
+      '/sdcard/Download/gta6-radio-data.tar',
+    ];
+    for (final candidate in candidates) {
+      final file = File(candidate);
+      try {
+        if (await file.exists() && await file.length() > 0) return file;
+      } catch (_) {}
+    }
+    return null;
+  }
+
+  Future<void> _importPackage() async {
+    if (_importing) return;
     try {
+      await _requestFilePermissions();
+      File? source;
+      try {
+        final result = await FilePicker.platform.pickFiles(
+          dialogTitle: 'Arquivo de data (gta6-radio-data.tar)',
+          type: FileType.custom,
+          allowedExtensions: ['tar', 'zip'],
+          allowMultiple: false,
+          withData: false,
+        );
+        // Cancelar a seleção volta sem aviso, como esperado.
+        if (result == null) return;
+        final picked =
+            result.files.isEmpty ? null : result.files.first;
+        final path = picked?.path;
+        if (path != null && path.isNotEmpty) {
+          final file = File(path);
+          if (await file.exists()) source = file;
+        }
+        // Selecionou, mas o seletor não entregou caminho válido
+        // (cópia para o cache falhou): tenta o arquivo direto da
+        // pasta Downloads antes de desistir.
+        source ??= await _dataFileInDownloads();
+        if (source == null) {
+          _showImportMessage(
+            'Não consegui acessar o arquivo selecionado. Copie o '
+            'gta6-radio-data.tar para a pasta Downloads do aparelho '
+            'e tente de novo.',
+            failed: true,
+          );
+          return;
+        }
+      } catch (_) {
+        // O seletor em si falhou (ex.: sem espaço para copiar o
+        // .tar para o cache): mesma reserva da pasta Downloads.
+        source = await _dataFileInDownloads();
+        if (source == null) {
+          _showImportMessage(
+            'Não consegui abrir o seletor de arquivos. Copie o '
+            'gta6-radio-data.tar para a pasta Downloads do aparelho '
+            'e tente de novo.',
+            failed: true,
+          );
+          return;
+        }
+      }
+      final sourceFile = source;
+      if (sourceFile == null) {
+        _showImportMessage(
+          'Não consegui acessar o arquivo selecionado. Copie o '
+          'gta6-radio-data.tar para a pasta Downloads do aparelho '
+          'e tente de novo.',
+          failed: true,
+        );
+        return;
+      }
+      if (!mounted) return;
+      final size = await sourceFile.length();
+      if (!mounted) return;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => Theme(
+          data: _neutralTheme(context),
+          child: AlertDialog(
+            title: const Text('Carregar músicas'),
+            content: Text(
+              'As músicas (${formatBytes(size)}) serão extraídas para '
+              'dentro do aplicativo. Depois disso o arquivo .tar pode '
+              'ser apagado sem a rádio parar. A extração pode demorar '
+              'um pouco.',
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(false),
+                child: const Text('Cancelar'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.of(context).pop(true),
+                child: const Text('Carregar'),
+              ),
+            ],
+          ),
+        ),
+      );
+      if (!mounted) return;
+      if (confirmed != true) {
+        _showImportMessage('Importação cancelada.');
+        return;
+      }
+
+      setState(() {
+        _importing = true;
+        _importProgress = 0;
+        _cancelImport = false;
+        _importMessage = null;
+        _importFailed = false;
+      });
       final internal = await _importer.importPackage(
-        source,
+        sourceFile,
         stationIds: kStations.map((station) => station.id).toSet(),
         onProgress: (progress) {
           if (mounted) setState(() => _importProgress = progress);
@@ -253,22 +345,19 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         rescanLibrary: true,
       );
-      if (mounted) {
-        setState(() {
-          _importMessage = 'Músicas carregadas e em uso. '
-              'Pode apagar o arquivo .tar original.';
-          _importFailed = false;
-        });
-      }
+      _showImportMessage(
+        'Músicas carregadas e em uso. '
+        'Pode apagar o arquivo .tar original.',
+      );
     } catch (e) {
-      if (mounted) {
-        setState(() {
-          _importMessage = e.toString().replaceFirst('FormatException: ', '');
-          _importFailed = true;
-        });
-      }
+      // Nenhum caminho termina em silêncio: qualquer falha vira
+      // mensagem visível na tela.
+      _showImportMessage(
+        e.toString().replaceFirst('FormatException: ', ''),
+        failed: true,
+      );
     } finally {
-      if (mounted) setState(() => _importing = false);
+      if (mounted && _importing) setState(() => _importing = false);
       await _refreshInternal();
     }
   }
