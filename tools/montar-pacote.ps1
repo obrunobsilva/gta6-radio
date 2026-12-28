@@ -26,7 +26,7 @@ try {
         "the-chamber-106-6" "gloriana-blues" "leonida-jazz-radio" "kaleidoscope-fm" `
         "stockyard-fm" "circoloco-records-radio" "afrobank-fm" "back-country-radio" `
         "radio-on-u" "the-vault" "the-sniper-of-la-perle" "worldwide-fm" `
-        "symphony-fm" "dj-stevie-j" "bodega-the-dj"
+        "symphony-fm"
     Write-Host "Pronto: $Saida (copie para a multimidia e aponte em Configuracoes)"
 }
 finally {

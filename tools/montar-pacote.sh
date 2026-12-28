@@ -14,5 +14,5 @@ zip -0 -r "$SAIDA" \
   radio-la-ola vice-city-fm v-rock the-chamber-106-6 gloriana-blues \
   leonida-jazz-radio kaleidoscope-fm stockyard-fm circoloco-records-radio \
   afrobank-fm back-country-radio radio-on-u the-vault \
-  the-sniper-of-la-perle worldwide-fm symphony-fm dj-stevie-j bodega-the-dj
+  the-sniper-of-la-perle worldwide-fm symphony-fm
 echo "Pronto: $SAIDA (copie para a multimídia e aponte em Configurações)"

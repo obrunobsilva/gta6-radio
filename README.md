@@ -33,11 +33,11 @@ Cocoteo FM • Radio La Ola • Vice City FM • V-Rock • The Chamber 106.6 �
 Gloriana Blues Radio • Leonida Jazz Radio • Kaleidoscope FM •
 Stockyard FM • CircoLoco Records Radio • AfroBank FM •
 Back Country Radio • Radio On-U • The Vault Radio (secreta) •
-The Sniper of La Perle (secreta) • Worldwide FM • Symphony FM •
-DJ Stevie J • Bodega the DJ
+The Sniper of La Perle (secreta) • Worldwide FM • Symphony FM
 
-24 estações, todas de música (as talk The Wipe e WKTT foram removidas
-a pedido do Bruno).
+22 estações, todas de música (as talk The Wipe e WKTT foram removidas
+a pedido do Bruno; DJ Stevie J e Bodega the DJ são programas de mix
+dentro da VCRR, então as músicas deles ficam na pasta `vcrr/`).
 
 Logos por enquanto são placeholders temáticos desenhados no app.
 Para usar os logos reais: `assets/stations/README.md`.
@@ -81,9 +81,7 @@ radios.zip  (ou pasta)
 ├── the-vault/
 ├── the-sniper-of-la-perle/
 ├── worldwide-fm/
-├── symphony-fm/
-├── dj-stevie-j/
-└── bodega-the-dj/
+└── symphony-fm/
 ```
 
 Formatos aceitos: `.mp3` `.m4a` `.aac` `.ogg` `.flac` `.wav`.
@@ -96,7 +94,7 @@ Nomeação livre — `Artista - Musica.mp3` vira o título na tela
 ### Baixar as músicas em lote (lista pronta)
 
 A lista completa por estação está em [`docs/MUSICAS.md`](docs/MUSICAS.md)
-(832 músicas nas 24 estações; dados em `tools/musicas.json`).
+(832 músicas nas 22 estações; dados em `tools/musicas.json`).
 Para baixar tudo como MP3 192 kbps, já nas pastas certas:
 
 ```powershell

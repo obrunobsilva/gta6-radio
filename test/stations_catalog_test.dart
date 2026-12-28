@@ -19,12 +19,10 @@ void main() {
         'vcrr',
         'worldwide-fm',
         'symphony-fm',
-        'dj-stevie-j',
-        'bodega-the-dj',
       ]) {
         expect(ids, contains(expected), reason: 'faltou $expected');
       }
-      expect(kStations.length, 24);
+      expect(kStations.length, 22);
     });
 
     test('id é slug válido para nome de pasta', () {
@@ -40,6 +38,8 @@ void main() {
       // Id de estação removida não resolve no catálogo.
       expect(stationById('the-wipe'), isNull);
       expect(stationById('wktt'), isNull);
+      expect(stationById('dj-stevie-j'), isNull);
+      expect(stationById('bodega-the-dj'), isNull);
     });
   });
 

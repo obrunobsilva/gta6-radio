@@ -209,22 +209,6 @@ const List<Station> kStations = [
     colorB: Color(0xFFDECBA4),
     logoAsset: 'assets/stations/symphony-fm.png',
   ),
-  Station(
-    id: 'dj-stevie-j',
-    name: 'DJ Stevie J',
-    genre: 'Mix de rap',
-    tagline: 'O mix do Stevie J',
-    colorA: Color(0xFF8E2DE2),
-    colorB: Color(0xFFFF6A00),
-  ),
-  Station(
-    id: 'bodega-the-dj',
-    name: 'Bodega the DJ',
-    genre: 'Mix de rap',
-    tagline: 'Direto da bodega',
-    colorA: Color(0xFFF83600),
-    colorB: Color(0xFFF9D423),
-  ),
 ];
 
 Station? stationById(String id) {
