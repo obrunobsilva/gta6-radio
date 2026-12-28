@@ -24,89 +24,116 @@ class RadioHeader extends StatelessWidget {
 
   final bool compact;
 
-  /// Celular em pé: "VICE CITY, LEONIDA" vai no topo de tudo e
-  /// o aviso estica da logo até a engrenagem.
+  /// Celular em pé: "VICE CITY, LEONIDA" vai no topo de tudo,
+  /// acima da logo, do aviso e da engrenagem.
   final bool portrait;
+
+  static const _viceStyle = TextStyle(
+    color: Colors.white,
+    fontSize: 11,
+    fontWeight: FontWeight.w700,
+    letterSpacing: 1.4,
+    shadows: [Shadow(color: Colors.black54, blurRadius: 6)],
+  );
+
+  static const _totalStyle = TextStyle(
+    color: Colors.white70,
+    fontSize: 12,
+    shadows: [Shadow(color: Colors.black54, blurRadius: 6)],
+  );
 
   @override
   Widget build(BuildContext context) {
     final total = controller.library?.totalTracks ?? 0;
     final stretchMessage = portrait && controller.errorMessage != null;
-    final row = Row(
-      crossAxisAlignment: CrossAxisAlignment.center,
+    final logoHeight = compact ? 48.0 : 80.0;
+    final gearSize = compact ? 40.0 : 60.0;
+    // Logo do GTA VI (transparente) no topo, sem texto.
+    final logo = Image.asset(
+      'assets/icon/gta_vi_logo.png',
+      height: logoHeight,
+      fit: BoxFit.contain,
+      errorBuilder: (_, __, ___) => SizedBox(
+        // Mesma largura da logo (1280x972): o aviso não sai do centro.
+        width: logoHeight * 1280 / 972,
+        height: logoHeight,
+      ),
+    );
+    final right = Column(
+      crossAxisAlignment: CrossAxisAlignment.end,
       children: [
-        // Logo do GTA VI (transparente) no topo, sem texto.
-        Image.asset(
-          'assets/icon/gta_vi_logo.png',
-          height: compact ? 48 : 80,
-          fit: BoxFit.contain,
-          errorBuilder: (_, __, ___) => SizedBox(
-            height: compact ? 48 : 80,
-          ),
-        ),
-        // Aviso no espação do topo, entre a logo e as
-        // configurações: não ocupa altura da fileira.
-        Expanded(
-          child: _HeaderMessage(
-            controller: controller,
-            stretch: stretchMessage,
-          ),
-        ),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            if (!portrait) ...[
-              const Text(
-                'VICE CITY, LEONIDA',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 1.4,
-                  shadows: [Shadow(color: Colors.black54, blurRadius: 6)],
-                ),
-              ),
-              if (total > 0)
-                Text(
-                  '$total músicas',
-                  style: const TextStyle(
-                    color: Colors.white70,
-                    fontSize: 12,
-                    shadows: [Shadow(color: Colors.black54, blurRadius: 6)],
-                  ),
-                ),
-              SizedBox(height: compact ? 4 : 8),
-            ],
-            Material(
-              color: Colors.white,
-              borderRadius: BorderRadius.circular(4),
-              child: InkWell(
-                borderRadius: BorderRadius.circular(4),
-                onTap: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(
-                    builder: (_) => SettingsScreen(controller: controller),
-                  ),
-                ),
-                child: SizedBox(
-                  width: compact ? 40 : 60,
-                  height: compact ? 40 : 60,
-                  child: Icon(
-                    Icons.settings,
-                    color: Colors.black87,
-                    size: compact ? 24 : 32,
-                  ),
-                ),
+        if (!portrait) ...[
+          const Text('VICE CITY, LEONIDA', style: _viceStyle),
+          if (total > 0) Text('$total músicas', style: _totalStyle),
+          SizedBox(height: compact ? 4 : 8),
+        ],
+        Material(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(4),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(4),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => SettingsScreen(controller: controller),
               ),
             ),
-          ],
+            child: SizedBox(
+              width: gearSize,
+              height: gearSize,
+              child: Icon(
+                Icons.settings,
+                color: Colors.black87,
+                size: compact ? 24 : 32,
+              ),
+            ),
+          ),
         ),
       ],
+    );
+    // Aviso exatamente no centro da tela: reserva igual dos dois
+    // lados (a maior entre logo e coluna da direita), então ele
+    // não fica puxado pra logo nem sobrepõe logo/engrenagem.
+    final row = LayoutBuilder(
+      builder: (context, constraints) {
+        final leftWidth = logoHeight * 1280 / 972;
+        var rightWidth = gearSize;
+        if (!portrait) {
+          final viceWidth =
+              _textWidth(context, 'VICE CITY, LEONIDA', _viceStyle);
+          final totalWidth = total > 0
+              ? _textWidth(context, '$total músicas', _totalStyle)
+              : 0.0;
+          if (viceWidth > rightWidth) rightWidth = viceWidth;
+          if (totalWidth > rightWidth) rightWidth = totalWidth;
+        }
+        final side = leftWidth > rightWidth ? leftWidth : rightWidth;
+        final reserve = side + (compact ? 8 : 16);
+        var messageMax = constraints.maxWidth - 2 * reserve;
+        if (messageMax < 0) messageMax = 0;
+        return Stack(
+          alignment: Alignment.center,
+          children: [
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.center,
+              children: [logo, const Spacer(), right],
+            ),
+            if (controller.errorMessage != null)
+              ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: messageMax),
+                child: _HeaderMessage(
+                  controller: controller,
+                  stretch: stretchMessage,
+                ),
+              ),
+          ],
+        );
+      },
     );
     return Padding(
       padding: EdgeInsets.fromLTRB(
         compact ? 16 : 24,
         compact ? 6 : 12,
-        compact ? 12 : 24,
+        compact ? 16 : 24,
         0,
       ),
       child: portrait
@@ -118,13 +145,7 @@ class RadioHeader extends StatelessWidget {
                       ? 'VICE CITY, LEONIDA · $total músicas'
                       : 'VICE CITY, LEONIDA',
                   textAlign: TextAlign.right,
-                  style: const TextStyle(
-                    color: Colors.white,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 1.4,
-                    shadows: [Shadow(color: Colors.black54, blurRadius: 6)],
-                  ),
+                  style: _viceStyle,
                 ),
                 const SizedBox(height: 4),
                 row,
@@ -133,31 +154,82 @@ class RadioHeader extends StatelessWidget {
           : row,
     );
   }
+
+  double _textWidth(BuildContext context, String text, TextStyle style) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: TextDirection.ltr,
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    return painter.width;
+  }
 }
 
-/// Aviso curto centralizado no topo (ex.: nenhum pacote
-/// configurado). Encurta a mensagem conhecida; as demais vão
-/// como estão, limitadas a 3 linhas.
+/// Aviso curto no topo (ex.: nenhum pacote configurado), sempre
+/// no centro exato da tela. Encurta a mensagem conhecida; as
+/// demais vão como estão, limitadas a 3 linhas.
 class _HeaderMessage extends StatelessWidget {
   const _HeaderMessage({required this.controller, this.stretch = false});
 
   final RadioController controller;
 
-  /// Vertical: margens menores p/ frase caber em menos linhas.
+  /// Vertical: quebra fixa em duas linhas.
   final bool stretch;
 
   @override
   Widget build(BuildContext context) {
     final message = controller.errorMessage;
     if (message == null) return const SizedBox.shrink();
-    // Vertical: quebra fixa em duas linhas, sem traço.
-    final text = message.startsWith('Nenhum pacote')
+    final known = message.startsWith('Nenhum pacote');
+    final text = known
         ? (stretch
             ? 'Nenhum pacote de músicas.\nCarregue nas Configurações'
             : 'Nenhum pacote de músicas. Carregue nas Configurações')
         : message;
+    const icon = Icon(
+      Icons.info_outline,
+      color: ViceColors.sunsetOrange,
+      size: 20,
+    );
+    const style = TextStyle(fontSize: 13.5);
+    // Vertical: a reserva simétrica estreita a pílula; encolhe só
+    // o necessário p/ manter as duas linhas, sem quebrar de novo.
+    final content = stretch && known
+        ? FittedBox(
+            fit: BoxFit.scaleDown,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                icon,
+                const SizedBox(width: 10),
+                Text(
+                  text,
+                  textAlign: TextAlign.center,
+                  softWrap: false,
+                  style: style,
+                ),
+              ],
+            ),
+          )
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              icon,
+              const SizedBox(width: 10),
+              Flexible(
+                child: Text(
+                  text,
+                  textAlign: TextAlign.center,
+                  maxLines: 3,
+                  overflow: TextOverflow.ellipsis,
+                  style: style,
+                ),
+              ),
+            ],
+          );
     return Container(
-      margin: EdgeInsets.symmetric(horizontal: stretch ? 8 : 16),
       padding: EdgeInsets.symmetric(
         horizontal: stretch ? 10 : 14,
         vertical: 8,
@@ -167,27 +239,7 @@ class _HeaderMessage extends StatelessWidget {
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: ViceColors.sunsetOrange),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          const Icon(
-            Icons.info_outline,
-            color: ViceColors.sunsetOrange,
-            size: 20,
-          ),
-          const SizedBox(width: 10),
-          Flexible(
-            child: Text(
-              text,
-              textAlign: TextAlign.center,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(fontSize: 13.5),
-            ),
-          ),
-        ],
-      ),
+      child: content,
     );
   }
 }
