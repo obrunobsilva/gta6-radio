@@ -36,3 +36,5 @@ flutter:
   assets:
     # Logos reais das estações (opcional): ver assets/stations/README.md
     - assets/stations/
+    - assets/icon/
+    - assets/background/

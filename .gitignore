@@ -34,4 +34,5 @@ Thumbs.db
 # Arte oficial (logo do app e das estações): só local, fora do Git
 assets/stations/*.png
 assets/icon/*.png
+assets/background/*.jpg
 android/app/src/main/res/mipmap-*/ic_launcher*.png

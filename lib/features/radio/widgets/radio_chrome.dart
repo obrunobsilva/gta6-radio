@@ -28,55 +28,90 @@ class RadioHeader extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.fromLTRB(
         compact ? 16 : 24,
-        compact ? 8 : 14,
-        compact ? 4 : 12,
+        compact ? 8 : 12,
+        compact ? 12 : 24,
         0,
       ),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Título encolhe em tela estreita em vez de empurrar a engrenagem.
-          Flexible(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerLeft,
-              child: Text(
-                'GTA 6 RÁDIO',
-                maxLines: 1,
-                style: TextStyle(
-                  fontSize: compact ? 20 : 26,
-                  fontWeight: FontWeight.w900,
-                  fontStyle: FontStyle.italic,
-                  letterSpacing: 1.2,
-                  shadows: const [
-                    Shadow(color: ViceColors.sunsetPink, blurRadius: 14),
-                  ],
-                ),
+          // Logo do ícone (transparente) no topo, como na referência.
+          Image.asset(
+            'assets/icon/app_icon_transparente.png',
+            height: compact ? 54 : 76,
+            fit: BoxFit.contain,
+            errorBuilder: (_, __, ___) => Text(
+              'GTA 6 RÁDIO',
+              style: TextStyle(
+                fontSize: compact ? 20 : 26,
+                fontWeight: FontWeight.w900,
+                fontStyle: FontStyle.italic,
               ),
             ),
           ),
-          const SizedBox(width: 14),
-          if (total > 0)
-            Flexible(
-              child: Text(
-                '$total músicas',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+          const Spacer(),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              const Text(
+                'VICE CITY, LEONIDA',
                 style: TextStyle(
-                  color: Colors.white70,
-                  fontSize: compact ? 13 : 15,
+                  color: Colors.white,
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 1.4,
+                  shadows: [Shadow(color: Colors.black54, blurRadius: 6)],
                 ),
               ),
-            ),
-          const Spacer(),
-          IconButton(
-            iconSize: compact ? 28 : 34,
-            tooltip: 'Configurações',
-            icon: const Icon(Icons.settings, color: Colors.white),
-            onPressed: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => SettingsScreen(controller: controller),
+              if (total > 0)
+                Text(
+                  '$total músicas',
+                  style: const TextStyle(
+                    color: Colors.white70,
+                    fontSize: 12,
+                    shadows: [Shadow(color: Colors.black54, blurRadius: 6)],
+                  ),
+                ),
+              const SizedBox(height: 8),
+              Material(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(4),
+                child: InkWell(
+                  borderRadius: BorderRadius.circular(4),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => SettingsScreen(controller: controller),
+                    ),
+                  ),
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: compact ? 12 : 18,
+                      vertical: compact ? 7 : 10,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          'SETTINGS',
+                          style: TextStyle(
+                            color: Colors.black87,
+                            fontSize: compact ? 12 : 14,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: 1.2,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Icon(
+                          Icons.settings,
+                          color: Colors.black54,
+                          size: compact ? 16 : 18,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
-            ),
+            ],
           ),
         ],
       ),
@@ -186,7 +221,7 @@ class NowPlaying extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Text(
-            current?.name ?? '—',
+            (current?.name ?? '—').toUpperCase(),
             textAlign: textAlign,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
@@ -206,7 +241,7 @@ class NowPlaying extends StatelessWidget {
                     ? ''
                     : 'Sem músicas nesta estação — confira o pacote '
                         'em Configurações')
-                : track.title,
+                : track.title.toUpperCase(),
             textAlign: textAlign,
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
@@ -222,8 +257,8 @@ class PlaybackControls extends StatelessWidget {
   const PlaybackControls({
     super.key,
     required this.controller,
-    this.playSize = 84,
-    this.skipSize = 64,
+    this.playSize = 64,
+    this.skipSize = 52,
     this.spacing = 28,
     this.alignment = MainAxisAlignment.center,
   });
@@ -271,20 +306,24 @@ class PlaybackControls extends StatelessWidget {
     required VoidCallback onPressed,
     bool filled = false,
   }) {
+    // Referência: play/pause em quadrado branco, setas soltas.
     return Material(
-      color: filled
-          ? ViceColors.sunsetPink
-          : Colors.black.withValues(alpha: 0.45),
-      shape: const CircleBorder(
-        side: BorderSide(color: Colors.white38, width: 1.5),
-      ),
+      color: filled ? Colors.white : Colors.transparent,
+      borderRadius: BorderRadius.circular(4),
       child: InkWell(
-        customBorder: const CircleBorder(),
+        borderRadius: BorderRadius.circular(4),
         onTap: onPressed,
         child: SizedBox(
           width: size,
           height: size,
-          child: Icon(icon, color: Colors.white, size: size * 0.52),
+          child: Icon(
+            icon,
+            color: filled ? Colors.black87 : Colors.white,
+            size: size * 0.58,
+            shadows: filled
+                ? null
+                : const [Shadow(color: Colors.black54, blurRadius: 8)],
+          ),
         ),
       ),
     );

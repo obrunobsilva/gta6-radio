@@ -101,8 +101,8 @@ class PortraitRadioLayout extends StatelessWidget {
         const SizedBox(height: 16),
         PlaybackControls(
           controller: controller,
-          playSize: 80,
-          skipSize: 60,
+          playSize: 72,
+          skipSize: 56,
           spacing: 24,
         ),
         const SizedBox(height: 28),
@@ -169,8 +169,8 @@ class LandscapePhoneRadioLayout extends StatelessWidget {
                               const SizedBox(height: 14),
                               PlaybackControls(
                                 controller: controller,
-                                playSize: 72,
-                                skipSize: 56,
+                                playSize: 60,
+                                skipSize: 48,
                                 spacing: 20,
                               ),
                             ],

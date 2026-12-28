@@ -21,11 +21,11 @@ class StationCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return AnimatedScale(
-      scale: selected ? 1.0 : 0.82,
+      scale: selected ? 1.0 : 0.88,
       duration: const Duration(milliseconds: 250),
       curve: Curves.easeOut,
       child: AnimatedOpacity(
-        opacity: selected ? 1.0 : 0.85,
+        opacity: 1.0,
         duration: const Duration(milliseconds: 250),
         child: Center(
           child: AspectRatio(
@@ -33,10 +33,10 @@ class StationCard extends StatelessWidget {
             child: Container(
               margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 18),
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(6),
+                borderRadius: BorderRadius.circular(2),
                 border: Border.all(
-                  color: selected ? Colors.white : Colors.white24,
-                  width: selected ? 3 : 1,
+                  color: selected ? Colors.white : Colors.transparent,
+                  width: selected ? 2.5 : 1,
                 ),
                 boxShadow: selected
                     ? [
@@ -49,7 +49,7 @@ class StationCard extends StatelessWidget {
                     : const [],
               ),
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(4),
+                borderRadius: BorderRadius.circular(1),
                 child: station.logoAsset != null
                     ? Image.asset(
                         station.logoAsset!,

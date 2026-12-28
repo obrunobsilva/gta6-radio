@@ -21,7 +21,7 @@ RadioLayoutKind radioLayoutForSize(Size size) {
 /// Fração da largura por cartão na fileira: largo no vertical
 /// (vizinhas só espiando), estreito na tela larga (várias visíveis).
 double stationViewportFraction(RadioLayoutKind kind) => switch (kind) {
-      RadioLayoutKind.portraitPhone => 0.74,
-      RadioLayoutKind.landscapePhone => 0.46,
-      RadioLayoutKind.wide => 0.30,
+      RadioLayoutKind.portraitPhone => 0.54,
+      RadioLayoutKind.landscapePhone => 0.34,
+      RadioLayoutKind.wide => 0.21,
     };
