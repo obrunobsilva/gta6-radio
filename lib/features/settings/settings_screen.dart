@@ -352,10 +352,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         rescanLibrary: true,
       );
-      _showImportMessage(
-        'Músicas carregadas e em uso. '
-        'Pode apagar o arquivo .tar original.',
-      );
     } catch (e) {
       // Nenhum caminho termina em silêncio: qualquer falha vira
       // mensagem visível na tela.
@@ -625,9 +621,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ],
       );
     }
-    final stationsWithMusic = kStations
-        .where((station) => controller.trackCountOf(station.id) > 0)
-        .length;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -653,13 +646,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
         const SizedBox(height: 6),
         Text(
-          internalInUse
-              ? '${controller.library?.totalTracks ?? 0} músicas em '
-                  '$stationsWithMusic estações, guardadas dentro do '
-                  'aplicativo. '
-                  'O arquivo .tar já pode ser apagado.'
-              : 'Guardadas dentro do aplicativo, uma pasta por '
-                  'estação. O arquivo .tar já pode ser apagado.',
+          'Guardadas dentro do aplicativo, uma pasta por '
+          'estação. O arquivo .tar já pode ser apagado.',
           style: const TextStyle(
             fontFamily: _Neutral.font,
             fontSize: 16,
