@@ -184,10 +184,38 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _requestFilePermissions() async {
+    // Multimídia costuma rodar Android antigo: storage cobre até
+    // o Android 12, manageExternalStorage é o acesso amplo do
+    // Android 11+ e audio é o Android 13+. Cada pedido isolado:
+    // um que o aparelho não conhece não cancela os outros.
+    for (final permission in [
+      Permission.storage,
+      Permission.manageExternalStorage,
+      Permission.audio,
+    ]) {
+      try {
+        await permission.request();
+      } catch (_) {}
+    }
+  }
+
+  /// Existir e ter tamanho não basta: sem permissão de
+  /// armazenamento, o Android deixa ver o arquivo na pasta
+  /// Downloads mas nega a abertura (errno 13). Só aceita o
+  /// arquivo se der pra ler de verdade.
+  Future<bool> _isReadable(File file) async {
+    RandomAccessFile? handle;
     try {
-      await Permission.manageExternalStorage.request();
-      await Permission.audio.request();
-    } catch (_) {}
+      handle = await file.open();
+      await handle.readByte();
+      return true;
+    } catch (_) {
+      return false;
+    } finally {
+      try {
+        await handle?.close();
+      } catch (_) {}
+    }
   }
 
   void _showImportMessage(String message, {bool failed = false}) {
@@ -224,10 +252,34 @@ class _SettingsScreenState extends State<SettingsScreen> {
     for (final candidate in candidates) {
       final file = File(candidate);
       try {
-        if (await file.exists() && await file.length() > 0) return file;
+        if (await file.exists() &&
+            await file.length() > 0 &&
+            await _isReadable(file)) {
+          return file;
+        }
       } catch (_) {}
     }
+    // Arquivo existe mas sem permissão de leitura: volta null e
+    // o fluxo cai pro seletor de arquivos do sistema, que entrega
+    // o acesso pela escolha do usuário.
     return null;
+  }
+
+  String _friendlyImportError(Object error) {
+    final text = error.toString();
+    final denied = text.contains('Permission denied') ||
+        text.contains('errno = 13') ||
+        (error is FileSystemException && error.osError?.errorCode == 13);
+    if (denied) {
+      return 'Sem permissão para ler o arquivo de músicas. '
+          'Permita o acesso ao armazenamento nas configurações '
+          'do aparelho e toque em Carregar músicas de novo.';
+    }
+    if (error is FileSystemException) {
+      return 'Não consegui ler o arquivo de músicas. Confira se '
+          'o gta6-radio-data.tar está no aparelho e tente de novo.';
+    }
+    return text.replaceFirst('FormatException: ', '');
   }
 
   Future<void> _importPackage() async {
@@ -258,7 +310,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
           final path = picked?.path;
           if (path != null && path.isNotEmpty) {
             final file = File(path);
-            if (await file.exists()) source = file;
+            if (await file.exists() && await _isReadable(file)) {
+              source = file;
+            }
           }
           // Selecionou, mas o seletor não entregou caminho válido
           // (cópia para o cache falhou): tenta o arquivo direto da
@@ -266,9 +320,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
           source ??= await _dataFileInDownloads();
           if (source == null) {
             _showImportMessage(
-              'Não consegui acessar o arquivo selecionado. Copie o '
-              'gta6-radio-data.tar para a pasta Downloads do aparelho '
-              'e tente de novo.',
+              'Não consegui ler o arquivo selecionado. Permita o '
+              'acesso ao armazenamento nas configurações do '
+              'aparelho, ou copie o gta6-radio-data.tar para a '
+              'pasta Downloads e tente de novo.',
               failed: true,
             );
             return;
@@ -347,11 +402,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
       );
     } catch (e) {
       // Nenhum caminho termina em silêncio: qualquer falha vira
-      // mensagem visível na tela.
-      _showImportMessage(
-        e.toString().replaceFirst('FormatException: ', ''),
-        failed: true,
-      );
+      // mensagem visível na tela, em português e sem erro cru.
+      _showImportMessage(_friendlyImportError(e), failed: true);
     } finally {
       if (mounted && _importing) setState(() => _importing = false);
       await _refreshInternal();
