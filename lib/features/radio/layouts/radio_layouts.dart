@@ -126,7 +126,7 @@ class PortraitRadioLayout extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        RadioHeader(controller: controller, compact: true),
+        RadioHeader(controller: controller, compact: true, portrait: true),
         const Spacer(),
         _CarouselSlot(
           kind: RadioLayoutKind.portraitPhone,

@@ -16,15 +16,21 @@ class RadioHeader extends StatelessWidget {
     super.key,
     required this.controller,
     this.compact = false,
+    this.portrait = false,
   });
 
   final RadioController controller;
 
   final bool compact;
 
+  /// Celular em pé: com aviso no topo, o texto da direita sai e
+  /// o aviso estica da logo até a engrenagem.
+  final bool portrait;
+
   @override
   Widget build(BuildContext context) {
     final total = controller.library?.totalTracks ?? 0;
+    final stretchMessage = portrait && controller.errorMessage != null;
     return Padding(
       padding: EdgeInsets.fromLTRB(
         compact ? 16 : 24,
@@ -46,30 +52,37 @@ class RadioHeader extends StatelessWidget {
           ),
           // Aviso no espação do topo, entre a logo e as
           // configurações: não ocupa altura da fileira.
-          Expanded(child: _HeaderMessage(controller: controller)),
+          Expanded(
+            child: _HeaderMessage(
+              controller: controller,
+              stretch: stretchMessage,
+            ),
+          ),
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
-              const Text(
-                'VICE CITY, LEONIDA',
-                style: TextStyle(
-                  color: Colors.white,
-                  fontSize: 11,
-                  fontWeight: FontWeight.w700,
-                  letterSpacing: 1.4,
-                  shadows: [Shadow(color: Colors.black54, blurRadius: 6)],
-                ),
-              ),
-              if (total > 0)
-                Text(
-                  '$total músicas',
-                  style: const TextStyle(
-                    color: Colors.white70,
-                    fontSize: 12,
+              if (!stretchMessage) ...[
+                const Text(
+                  'VICE CITY, LEONIDA',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 11,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 1.4,
                     shadows: [Shadow(color: Colors.black54, blurRadius: 6)],
                   ),
                 ),
-              SizedBox(height: compact ? 4 : 8),
+                if (total > 0)
+                  Text(
+                    '$total músicas',
+                    style: const TextStyle(
+                      color: Colors.white70,
+                      fontSize: 12,
+                      shadows: [Shadow(color: Colors.black54, blurRadius: 6)],
+                    ),
+                  ),
+                SizedBox(height: compact ? 4 : 8),
+              ],
               Material(
                 color: Colors.white,
                 borderRadius: BorderRadius.circular(4),
@@ -103,9 +116,12 @@ class RadioHeader extends StatelessWidget {
 /// configurado). Encurta a mensagem conhecida; as demais vão
 /// como estão, limitadas a 3 linhas.
 class _HeaderMessage extends StatelessWidget {
-  const _HeaderMessage({required this.controller});
+  const _HeaderMessage({required this.controller, this.stretch = false});
 
   final RadioController controller;
+
+  /// Vertical: margens menores p/ frase caber em menos linhas.
+  final bool stretch;
 
   @override
   Widget build(BuildContext context) {
@@ -115,8 +131,11 @@ class _HeaderMessage extends StatelessWidget {
         ? 'Nenhum pacote de músicas — carregue nas Configurações'
         : message;
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 16),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      margin: EdgeInsets.symmetric(horizontal: stretch ? 8 : 16),
+      padding: EdgeInsets.symmetric(
+        horizontal: stretch ? 10 : 14,
+        vertical: 8,
+      ),
       decoration: BoxDecoration(
         color: Colors.black.withValues(alpha: 0.55),
         borderRadius: BorderRadius.circular(14),
