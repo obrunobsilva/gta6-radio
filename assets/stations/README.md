@@ -1,16 +1,14 @@
 # Logos das estações
 
-Por enquanto o app desenha **placeholders temáticos** (nome estilizado +
-cores próprias de cada estação). Nenhum logo com copyright vai no APK.
+Os logos reais ficam nesta pasta como `<id>.png` (ex.: `flash-fm.png`),
+ligados no catálogo via `logoAsset`. São arte oficial do jogo, de uso
+pessoal: **não sobem pro Git** (ver `.gitignore`) e viajam em ZIP
+separado pra extrair por cima do clone.
 
-Para usar o logo real de uma estação:
+Sem o arquivo, o cartão da estação cai no placeholder temático
+(nome estilizado + cores da estação) sem quebrar nada.
 
-1. Coloque o PNG nesta pasta com o nome do id da estação:
-   `flash-fm.png`, `emotion-98-3.png`, `dirty-south-classics.png` etc.
-   (lista completa de ids em `lib/data/stations_catalog.dart`).
-2. No catálogo, preencha `logoAsset: 'assets/stations/flash-fm.png'`
-   na estação correspondente.
-3. Recompile. Se o arquivo faltar, o app volta pro placeholder sozinho.
+DJ Stevie J e Bodega the DJ não têm logo próprio no jogo — são
+programas/mixes dentro da VCRR — então ficam no placeholder.
 
-Uso pessoal, no seu carro, sem publicar em loja: tranquilo.
-Se um dia for publicar/vender, redesenhar tudo do zero.
+Se um dia for publicar/vender o app, redesenhar tudo do zero.

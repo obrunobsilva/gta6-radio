@@ -53,10 +53,20 @@ class StationCard extends StatelessWidget {
           child: ClipRRect(
             borderRadius: BorderRadius.circular(20),
             child: station.logoAsset != null
-                ? Image.asset(
-                    station.logoAsset!,
-                    fit: BoxFit.contain,
-                    errorBuilder: (_, __, ___) => _placeholder(),
+                // Placa clara: vários logos são escuros e sumiriam
+                // sobre o degradê da estação.
+                ? Container(
+                    margin: const EdgeInsets.all(14),
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withValues(alpha: 0.92),
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Image.asset(
+                      station.logoAsset!,
+                      fit: BoxFit.contain,
+                      errorBuilder: (_, __, ___) => _placeholder(),
+                    ),
                   )
                 : _placeholder(),
           ),

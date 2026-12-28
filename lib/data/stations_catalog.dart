@@ -5,9 +5,9 @@ import '../domain/models/station.dart';
 /// Catálogo de estações (24, todas de música; 2 secretas).
 ///
 /// Estação nova = uma entrada aqui: [Station.id] é o nome da pasta no
-/// pacote de músicas e o resto do app se adapta. Logos são placeholders
-/// temáticos; logo real em `assets/stations/<id>.png` via
-/// [Station.logoAsset] (ver `assets/stations/README.md`).
+/// pacote de músicas e o resto do app se adapta. Logo real em
+/// `assets/stations/<id>.png` via [Station.logoAsset]; sem arquivo,
+/// o cartão cai no placeholder temático.
 const List<Station> kStations = [
   Station(
     id: 'flash-fm',
@@ -16,6 +16,7 @@ const List<Station> kStations = [
     tagline: 'O som de Vice City',
     colorA: Color(0xFFFF2E88),
     colorB: Color(0xFFFF9E00),
+    logoAsset: 'assets/stations/flash-fm.png',
   ),
   Station(
     id: 'emotion-98-3',
@@ -24,6 +25,7 @@ const List<Station> kStations = [
     tagline: 'Para dirigir pensando na vida',
     colorA: Color(0xFF7B2FF7),
     colorB: Color(0xFFF107A3),
+    logoAsset: 'assets/stations/emotion-98-3.png',
   ),
   Station(
     id: 'dirty-south-classics',
@@ -32,6 +34,7 @@ const List<Station> kStations = [
     tagline: 'Direto do sul',
     colorA: Color(0xFFF5A623),
     colorB: Color(0xFFB71C1C),
+    logoAsset: 'assets/stations/dirty-south-classics.png',
   ),
   Station(
     id: 'vcrr',
@@ -40,6 +43,7 @@ const List<Station> kStations = [
     tagline: 'Vice City Rap Radio',
     colorA: Color(0xFF00C9FF),
     colorB: Color(0xFF3A1C71),
+    logoAsset: 'assets/stations/vcrr.png',
   ),
   Station(
     id: 'honey-fm',
@@ -48,6 +52,7 @@ const List<Station> kStations = [
     tagline: 'Doce como mel',
     colorA: Color(0xFFFFB347),
     colorB: Color(0xFFFF5E62),
+    logoAsset: 'assets/stations/honey-fm.png',
   ),
   Station(
     id: 'cocoteo-fm',
@@ -56,6 +61,7 @@ const List<Station> kStations = [
     tagline: 'Perreo en Leonida',
     colorA: Color(0xFF00F5A0),
     colorB: Color(0xFF00D9F5),
+    logoAsset: 'assets/stations/cocoteo-fm.png',
   ),
   Station(
     id: 'radio-la-ola',
@@ -64,6 +70,7 @@ const List<Station> kStations = [
     tagline: 'La ola que te lleva',
     colorA: Color(0xFFFF512F),
     colorB: Color(0xFFDD2476),
+    logoAsset: 'assets/stations/radio-la-ola.png',
   ),
   Station(
     id: 'vice-city-fm',
@@ -72,6 +79,7 @@ const List<Station> kStations = [
     tagline: 'Clássicos de 1986',
     colorA: Color(0xFFFC466B),
     colorB: Color(0xFF3F5EFB),
+    logoAsset: 'assets/stations/vice-city-fm.png',
   ),
   Station(
     id: 'v-rock',
@@ -80,6 +88,7 @@ const List<Station> kStations = [
     tagline: 'O rock de Vice City',
     colorA: Color(0xFF232526),
     colorB: Color(0xFFE53935),
+    logoAsset: 'assets/stations/v-rock.png',
   ),
   Station(
     id: 'the-chamber-106-6',
@@ -88,6 +97,7 @@ const List<Station> kStations = [
     tagline: 'Peso sem piedade',
     colorA: Color(0xFF0F0C29),
     colorB: Color(0xFF8E0E00),
+    logoAsset: 'assets/stations/the-chamber-106-6.png',
   ),
   Station(
     id: 'gloriana-blues',
@@ -96,6 +106,7 @@ const List<Station> kStations = [
     tagline: 'Blues da Gloriana',
     colorA: Color(0xFF1D4350),
     colorB: Color(0xFFA43931),
+    logoAsset: 'assets/stations/gloriana-blues.png',
   ),
   Station(
     id: 'leonida-jazz-radio',
@@ -104,6 +115,7 @@ const List<Station> kStations = [
     tagline: 'Jazz de Leonida',
     colorA: Color(0xFF355C7D),
     colorB: Color(0xFFF8B195),
+    logoAsset: 'assets/stations/leonida-jazz-radio.png',
   ),
   Station(
     id: 'kaleidoscope-fm',
@@ -112,6 +124,7 @@ const List<Station> kStations = [
     tagline: 'Clássicos em outras línguas',
     colorA: Color(0xFF8E2DE2),
     colorB: Color(0xFF4A00E0),
+    logoAsset: 'assets/stations/kaleidoscope-fm.png',
   ),
   Station(
     id: 'stockyard-fm',
@@ -120,6 +133,7 @@ const List<Station> kStations = [
     tagline: 'O som do curral chique',
     colorA: Color(0xFF11998E),
     colorB: Color(0xFF38EF7D),
+    logoAsset: 'assets/stations/stockyard-fm.png',
   ),
   Station(
     id: 'circoloco-records-radio',
@@ -128,6 +142,7 @@ const List<Station> kStations = [
     tagline: 'A pista não para',
     colorA: Color(0xFF000000),
     colorB: Color(0xFFFFD200),
+    logoAsset: 'assets/stations/circoloco-records-radio.png',
   ),
   Station(
     id: 'afrobank-fm',
@@ -136,6 +151,7 @@ const List<Station> kStations = [
     tagline: 'O banco do ritmo',
     colorA: Color(0xFFF7971E),
     colorB: Color(0xFF1D976C),
+    logoAsset: 'assets/stations/afrobank-fm.png',
   ),
   Station(
     id: 'back-country-radio',
@@ -144,6 +160,7 @@ const List<Station> kStations = [
     tagline: 'Country sem coleira',
     colorA: Color(0xFF8E5B2F),
     colorB: Color(0xFF3E2723),
+    logoAsset: 'assets/stations/back-country-radio.png',
   ),
   Station(
     id: 'radio-on-u',
@@ -152,6 +169,7 @@ const List<Station> kStations = [
     tagline: 'Dub de Leonida',
     colorA: Color(0xFF1D976C),
     colorB: Color(0xFFF9D423),
+    logoAsset: 'assets/stations/radio-on-u.png',
   ),
   Station(
     id: 'the-vault',
@@ -160,6 +178,7 @@ const List<Station> kStations = [
     tagline: 'Direto do cofre',
     colorA: Color(0xFF283048),
     colorB: Color(0xFF859398),
+    logoAsset: 'assets/stations/the-vault.png',
     isSecret: true,
   ),
   Station(
@@ -169,6 +188,7 @@ const List<Station> kStations = [
     tagline: 'La Perle no alvo',
     colorA: Color(0xFF0BA360),
     colorB: Color(0xFF3CBA92),
+    logoAsset: 'assets/stations/the-sniper-of-la-perle.png',
     isSecret: true,
   ),
   Station(
@@ -178,6 +198,7 @@ const List<Station> kStations = [
     tagline: 'O mundo inteiro numa rádio',
     colorA: Color(0xFF00B4DB),
     colorB: Color(0xFF0083B0),
+    logoAsset: 'assets/stations/worldwide-fm.png',
   ),
   Station(
     id: 'symphony-fm',
@@ -186,6 +207,7 @@ const List<Station> kStations = [
     tagline: 'Clássicos de verdade',
     colorA: Color(0xFF3E5151),
     colorB: Color(0xFFDECBA4),
+    logoAsset: 'assets/stations/symphony-fm.png',
   ),
   Station(
     id: 'dj-stevie-j',

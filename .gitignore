@@ -23,8 +23,15 @@ key.properties
 *.wav
 radios.zip
 musicas/
+musicas-gta6/
+baixar-musicas-falhas.log
 pacote-de-musicas/
 
 # Sistema
 .DS_Store
 Thumbs.db
+
+# Arte oficial (logo do app e das estações): só local, fora do Git
+assets/stations/*.png
+assets/icon/*.png
+android/app/src/main/res/mipmap-*/ic_launcher*.png
