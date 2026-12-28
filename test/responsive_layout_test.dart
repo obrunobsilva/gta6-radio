@@ -54,14 +54,22 @@ void main() {
     });
 
     test('tamanhos de referência', () {
-      expect(radioLayoutForSize(const Size(800, 360)),
-          RadioLayoutKind.landscapePhone);
-      expect(radioLayoutForSize(const Size(1280, 720)),
-          RadioLayoutKind.wide);
-      expect(radioLayoutForSize(const Size(1920, 1080)),
-          RadioLayoutKind.wide);
-      expect(radioLayoutForSize(const Size(390, 844)),
-          RadioLayoutKind.portraitPhone);
+      expect(
+        radioLayoutForSize(const Size(800, 360)),
+        RadioLayoutKind.landscapePhone,
+      );
+      expect(
+        radioLayoutForSize(const Size(1280, 720)),
+        RadioLayoutKind.wide,
+      );
+      expect(
+        radioLayoutForSize(const Size(1920, 1080)),
+        RadioLayoutKind.wide,
+      );
+      expect(
+        radioLayoutForSize(const Size(390, 844)),
+        RadioLayoutKind.portraitPhone,
+      );
     });
 
     test('quadrado conta como vertical', () {
