@@ -6,8 +6,10 @@ import android.net.Uri
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelFileDescriptor
+import android.os.Bundle
 import android.os.StatFs
 import android.provider.OpenableColumns
+import android.view.View
 import android.system.Os
 import com.ryanheise.audioservice.AudioServiceActivity
 import io.flutter.embedding.engine.FlutterEngine
@@ -20,6 +22,33 @@ class MainActivity : AudioServiceActivity() {
     private val openDocuments = mutableMapOf<String, ParcelFileDescriptor>()
     private val ioExecutor = Executors.newSingleThreadExecutor()
     private val mainHandler = Handler(Looper.getMainLooper())
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        esconderBarrasDoSistema()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        // Voltar do menu/seletor traz a barra de volta em multimídia
+        // antiga: reaplica sempre que a janela recupera o foco.
+        if (hasFocus) esconderBarrasDoSistema()
+    }
+
+    // Tela cheia imersiva pelo caminho clássico, que multimídia com
+    // Android antigo entende (o SystemChrome do Flutter faz o mesmo
+    // pedido; os dois juntos cobrem aparelho novo e velho).
+    @Suppress("DEPRECATION")
+    private fun esconderBarrasDoSistema() {
+        window.decorView.systemUiVisibility = (
+            View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                or View.SYSTEM_UI_FLAG_FULLSCREEN
+                or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+                or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+            )
+    }
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)

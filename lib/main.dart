@@ -35,6 +35,9 @@ Future<void> main() async {
   final controller = RadioController(handler: handler, equalizer: equalizer);
   await controller.init();
 
+  // Tela cheia já na abertura, sem a barra piscar antes.
+  await aplicarTelaCheia();
+
   runApp(Gta6RadioApp(controller: controller));
 
   // Android 13+: sem a permissão não há notificação de mídia.
