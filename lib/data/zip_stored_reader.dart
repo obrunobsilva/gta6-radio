@@ -209,7 +209,7 @@ class ZipStoredReader {
     try {
       var position = dataStart;
       var remaining = entry.compressedSize;
-      const block = 256 * 1024;
+      const block = 1024 * 1024;
       while (remaining > 0) {
         final chunk = await source.readAt(
           position,

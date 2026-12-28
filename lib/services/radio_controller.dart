@@ -84,6 +84,9 @@ class RadioController extends ChangeNotifier {
   /// rápido fazia a música antiga carregar depois e "roubar" a tela.
   int _generation = 0;
 
+  /// Falhas seguidas ao tocar: zera a cada música que entra.
+  int _consecutivePlayErrors = 0;
+
   /// Arrasto da fileira em andamento: música cortada e chiado em
   /// loop desde o início do arrasto, como sintonizar rádio de
   /// verdade. A origem fica guardada para retomar se ele voltar
@@ -585,6 +588,7 @@ class RadioController extends ChangeNotifier {
         if (start > Duration.zero) await player.seek(start);
       }
       if (stale()) return;
+      _consecutivePlayErrors = 0;
       currentTrack = track;
       if (_history.isEmpty || _history.last != track) {
         _history.add(track);
@@ -607,6 +611,15 @@ class RadioController extends ChangeNotifier {
     } catch (e) {
       if (stale()) return;
       if (noiseOn) unawaited(_noise.stop());
+      // Música corrompida/ilegível não silencia a rádio: pula
+      // para a próxima do loop. Limite de pulos seguidos para
+      // pacote inteiro quebrado não virar loop infinito.
+      _consecutivePlayErrors++;
+      if (_consecutivePlayErrors <= 3 &&
+          trackCountOf(station.id) > 1) {
+        unawaited(_advance(fromStart: true));
+        return;
+      }
       errorMessage = _friendlyError(e);
       notifyListeners();
     }

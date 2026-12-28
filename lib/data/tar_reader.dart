@@ -158,7 +158,7 @@ class TarReader {
     try {
       var position = entry.dataOffset;
       var remaining = entry.size;
-      const block = 256 * 1024;
+      const block = 1024 * 1024;
       while (remaining > 0) {
         final Uint8List chunk = await source.readAt(
           position,
