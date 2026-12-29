@@ -24,7 +24,17 @@ class RadioHeader extends StatefulWidget {
   final bool compact;
 
   /// Celular em pé: título e logo menores, aviso em duas linhas.
+  /// "VICE CITY, LEONIDA" vai no topo de tudo, acima da logo,
+  /// do título e da engrenagem.
   final bool portrait;
+
+  static const viceStyle = TextStyle(
+    color: Colors.white,
+    fontSize: 11,
+    fontWeight: FontWeight.w700,
+    letterSpacing: 1.4,
+    shadows: [Shadow(color: Colors.black54, blurRadius: 6)],
+  );
 
   @override
   State<RadioHeader> createState() => _RadioHeaderState();
@@ -136,8 +146,26 @@ class _RadioHeaderState extends State<RadioHeader> {
         ),
       ),
     );
+    // Deitado e multimídia: "VICE CITY, LEONIDA" logo acima
+    // da engrenagem, alinhado à direita, como era antes do
+    // redesenho do título. Em pé ele vai no topo de tudo.
+    final right = portrait
+        ? gear
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'VICE CITY, LEONIDA',
+                style: RadioHeader.viceStyle,
+              ),
+              SizedBox(height: compact ? 4 : 8),
+              gear,
+            ],
+          );
     // Aviso exatamente no centro da tela: reserva igual dos dois
-    // lados (a maior entre bloco da esquerda e engrenagem), então
+    // lados (a maior entre bloco da esquerda e coluna da
+    // direita), então
     // ele não fica puxado pra logo nem sobrepõe logo/engrenagem.
     // Com o título visível em tela estreita não sobra centro:
     // aí o aviso desce para uma linha própria, abaixo do topo.
@@ -161,7 +189,16 @@ class _RadioHeaderState extends State<RadioHeader> {
     final leftWidth = logoHeight * 1280 / 972 +
         (compact ? 10 : 16) +
         (titleWidth > subtitleWidth ? titleWidth : subtitleWidth);
-    final side = leftWidth > gearSize ? leftWidth : gearSize;
+    var rightWidth = gearSize;
+    if (!portrait) {
+      final viceWidth = _textWidth(
+        context,
+        'VICE CITY, LEONIDA',
+        RadioHeader.viceStyle,
+      );
+      if (viceWidth > rightWidth) rightWidth = viceWidth;
+    }
+    final side = leftWidth > rightWidth ? leftWidth : rightWidth;
     final reserve = side + (compact ? 8 : 16);
     final safeInset = compact && !portrait
         ? viewPadding.left + viewPadding.right
@@ -196,7 +233,7 @@ class _RadioHeaderState extends State<RadioHeader> {
           children: [
             leftBlock,
             if (!portrait) const Spacer(),
-            gear,
+            right,
           ],
         ),
         if (controller.errorMessage != null && !messageBelow)
@@ -211,6 +248,18 @@ class _RadioHeaderState extends State<RadioHeader> {
           ),
       ],
     );
+    final content = messageBelow
+        ? Column(
+            children: [
+              row,
+              const SizedBox(height: 8),
+              _HeaderMessage(
+                controller: controller,
+                stretch: stretchMessage,
+              ),
+            ],
+          )
+        : row;
     return Padding(
       padding: EdgeInsets.fromLTRB(
         leftPadding,
@@ -218,18 +267,20 @@ class _RadioHeaderState extends State<RadioHeader> {
         rightPadding,
         0,
       ),
-      child: messageBelow
+      child: portrait
           ? Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                row,
-                const SizedBox(height: 8),
-                _HeaderMessage(
-                  controller: controller,
-                  stretch: stretchMessage,
+                const Text(
+                  'VICE CITY, LEONIDA',
+                  textAlign: TextAlign.right,
+                  style: RadioHeader.viceStyle,
                 ),
+                const SizedBox(height: 4),
+                content,
               ],
             )
-          : row,
+          : content,
     );
   }
 
