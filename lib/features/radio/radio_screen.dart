@@ -415,7 +415,9 @@ class _RadioScreenState extends State<RadioScreen> {
                 compact: compact,
                 portrait: portrait,
               ),
-              if (portrait) menu,
+              // Respiro entre cabeçalho e menu no celular em pé:
+              // sem ele o menu ficava colado na logo/título.
+              if (portrait) ...[const SizedBox(height: 14), menu],
               Expanded(
                 child: portrait
                     ? animatedContent

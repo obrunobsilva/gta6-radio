@@ -108,7 +108,10 @@ class RadioHeader extends StatelessWidget {
     // ele não fica puxado pra logo nem sobrepõe logo/engrenagem.
     // Com o título visível em tela estreita não sobra centro:
     // aí o aviso desce para uma linha própria, abaixo do topo.
-    final horizontalPadding = compact ? 16.0 : 24.0;
+    // Celular deitado: respiro maior das bordas (cantos
+    // arredondados deixavam a engrenagem colada na direita);
+    // simétrico, o aviso continua no centro exato.
+    final horizontalPadding = !compact ? 24.0 : portrait ? 16.0 : 28.0;
     var leftWidth = logoHeight * 1280 / 972;
     if (showTitle) {
       final titleWidth = _textWidth(context, 'RÁDIO', titleStyle);
