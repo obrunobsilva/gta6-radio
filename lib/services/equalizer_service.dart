@@ -177,11 +177,18 @@ class EqualizerService {
     final params = _parameters;
     if (params == null) return false;
     final bands = params.bands;
+    // Compensação de headroom antes de aplicar: curva com
+    // reforço acima do teto (Personalizado no talo) desce
+    // inteira pelo excesso, mantendo o desenho. Sem isso, o
+    // pico passava da folga das músicas e o limitador do
+    // aparelho comprimia o corpo, soando mais baixo/abafado.
+    final stagedGainsDb = eqGainsWithHeadroom(gainsDb);
     double targetGain(int i) {
       final slot = bands.length == 1
           ? 0
-          : (i * (gainsDb.length - 1) / (bands.length - 1)).round();
-      return gainsDb[slot]
+          : (i * (stagedGainsDb.length - 1) / (bands.length - 1))
+              .round();
+      return stagedGainsDb[slot]
           .clamp(params.minDecibels, params.maxDecibels)
           .toDouble();
     }

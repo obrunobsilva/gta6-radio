@@ -135,6 +135,44 @@ void main() {
     expect(drop.abs(), lessThanOrEqualTo(0.2));
   });
 
+  test('nenhum preset passa do teto de headroom', () {
+    // Músicas normalizadas com pico em -1,5 dB: reforço
+    // acima de +1,5 dB empurra o pico para o limitador do
+    // aparelho e o preset toca mais baixo/abafado que o
+    // Padrão em música densa. Vale para os 16 presets.
+    expect(kEqPresets, hasLength(16));
+    for (final entry in kEqPresets.entries) {
+      for (final gain in entry.value) {
+        expect(
+          gain,
+          lessThanOrEqualTo(kEqMaxBoostDb),
+          reason: entry.key,
+        );
+      }
+    }
+    expect(kEqMaxBoostDb, lessThanOrEqualTo(1.5));
+  });
+
+  test('compensação de headroom do Personalizado', () {
+    // Dentro do teto, a curva passa intacta (presets).
+    expect(
+      eqGainsWithHeadroom(kEqPresets['Graves fortes']!),
+      kEqPresets['Graves fortes'],
+    );
+    // Acima do teto, a curva inteira desce pelo excesso e
+    // o desenho (diferença entre bandas) fica intacto.
+    expect(
+      eqGainsWithHeadroom([10, 5, 0, -5, 2]),
+      [1.5, -3.5, -8.5, -13.5, -6.5],
+    );
+    // Reforço igual em tudo não vira volume: desce ao teto.
+    expect(
+      eqGainsWithHeadroom([5, 5, 5, 5, 5]),
+      [1.5, 1.5, 1.5, 1.5, 1.5],
+    );
+    expect(eqGainsWithHeadroom([]), isEmpty);
+  });
+
   test('desenho dos presets de referência do Android', () {
     // Forma da referência preservada (ordem dos reforços e
     // cortes), só comprimida: Dance reforça graves e

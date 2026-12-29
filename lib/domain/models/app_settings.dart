@@ -118,6 +118,33 @@ AppSettings settingsWithCustomEqBand(
 const double kEqMinDb = -10;
 const double kEqMaxDb = 10;
 
+/// Teto de reforço de qualquer banda, em dB. As músicas são
+/// normalizadas a -14 LUFS com pico em -1,5 dB: reforço acima
+/// de +1,5 dB empurra o pico para além da folga e o
+/// limitador/headroom do aparelho segura o corpo da música —
+/// o preset de reforço tocava mais baixo e abafado que o
+/// Padrão no celular (medido em gravação: Normal/Carro com
+/// RMS abaixo do Padrão e pico travado no mesmo teto).
+const double kEqMaxBoostDb = 1.5;
+
+/// Compensação de headroom: se alguma banda passa do teto, a
+/// curva inteira desce pelo excesso antes de aplicar. O
+/// desenho (diferença entre bandas) fica intacto, só o nível
+/// absoluto cai — é o gain staging padrão de equalizador.
+/// Vale sobretudo para o Personalizado, onde o usuário pode
+/// pedir +10 dB numa banda; os presets prontos já nascem
+/// dentro do teto e passam sem compensação.
+List<double> eqGainsWithHeadroom(List<double> gainsDb) {
+  if (gainsDb.isEmpty) return const [];
+  var maxGain = gainsDb.first;
+  for (final gain in gainsDb) {
+    if (gain > maxGain) maxGain = gain;
+  }
+  final excess = maxGain - kEqMaxBoostDb;
+  if (excess <= 0) return List<double>.of(gainsDb);
+  return [for (final gain in gainsDb) gain - excess];
+}
+
 /// Bandas do equalizador de 5 faixas do Android (centros típicos
 /// do efeito Equalizer do sistema), na ordem dos controles.
 const List<String> kEqBandLabels = [
@@ -148,20 +175,35 @@ const List<String> kEqBandLabels = [
 /// clara são do app (não existem na referência), desenhados
 /// no mesmo critério de loudness. Funk deriva da média de
 /// Hip Hop e Dance já adaptados.
+///
+/// Revisão de headroom: nenhum preset passa de
+/// [kEqMaxBoostDb] em banda nenhuma. Antes, Carro, Pop, Hip
+/// Hop e Jazz reforçavam +2 dB, Dance +2,5 dB, Funk +3 dB e
+/// Graves fortes +3,5 dB — acima da folga de pico das
+/// músicas (-1,5 dB), então em música densa o limitador do
+/// aparelho segurava o corpo e o preset soava mais baixo/
+/// abafado que o Padrão. O reforço que passava do teto foi
+/// aparado só na banda ofensora (não a curva inteira, que
+/// derrubaria o loudness): o caráter fica — Graves fortes
+/// continua com a prateleira de graves mais alta em relação
+/// aos médios — e o loudness percebido segue parelho. Em
+/// Celular, Voz clara, Graves fortes e Hip Hop reforçavam
+/// bandas vizinhas juntas e a soma na sobreposição dos
+/// filtros passava do teto; a banda vizinha desceu 0,5 dB.
 const Map<String, List<double>> kEqPresets = {
   'Padrão': [0, 0, 0, 0, 0],
   'Normal': [1.5, 0, 0, 0, 1.5],
-  'Carro': [2, 0.5, -0.5, 0.5, 1],
-  'Celular': [-3, 0, 1, 1.5, 0],
+  'Carro': [1.5, 0.5, -0.5, 0.5, 1],
+  'Celular': [-3, 0, 0.5, 1.5, 0],
   'Fone de ouvido': [1.5, 0, -0.5, 0.5, 1.5],
-  'Graves fortes': [3.5, 1.5, -0.5, -0.5, -0.5],
-  'Voz clara': [-2.5, -1, 1.5, 1.5, -0.5],
-  'Pop': [-1, 0.5, 2, 0, -1.5],
+  'Graves fortes': [1.5, 1, -0.5, -0.5, -0.5],
+  'Voz clara': [-2.5, -1, 1, 1.5, -0.5],
+  'Pop': [-1, 0.5, 1.5, 0, -1.5],
   'Rock': [1.5, 0.5, -1.5, 0.5, 1.5],
-  'Hip Hop': [2, 1, -1, -0.5, 1],
-  'Funk': [3, 0, -0.5, 0.5, 0],
-  'Dance': [2.5, -1, 0, 1.5, -0.5],
-  'Jazz': [1.5, 0.5, -2, 0.5, 2],
+  'Hip Hop': [1.5, 0.5, -1, 0, 1],
+  'Funk': [1.5, 0, -0.5, 0.5, 0],
+  'Dance': [1.5, -1, 0, 1.5, -0.5],
+  'Jazz': [1.5, 0.5, -2, 0.5, 1.5],
   'Clássica': [1.5, 0.5, -2, 1, 1],
   'Folk': [1.5, 0, 0, 1, -0.5],
   'Heavy Metal': [1, -1, 1.5, 0, -1.5],
