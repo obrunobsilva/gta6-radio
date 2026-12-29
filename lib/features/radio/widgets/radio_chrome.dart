@@ -39,8 +39,6 @@ class _RadioHeaderState extends State<RadioHeader> {
   bool get compact => widget.compact;
   bool get portrait => widget.portrait;
 
-  bool get _hasMusic => controller.hasMusicPackage;
-
   Future<void> _openSettings() async {
     if (_settingsOpen) return;
     _settingsOpen = true;
@@ -83,7 +81,8 @@ class _RadioHeaderState extends State<RadioHeader> {
     );
     // Título igual ao da referência, traduzido: "RÁDIO" grande e
     // "O SOM DE LEONIDA" embaixo, na fonte condensada do app.
-    // Sem músicas carregadas o título some e fica só o aviso.
+    // Sempre visível no cabeçalho, mesmo sem músicas carregadas:
+    // é a marca da tela principal, acima da engrenagem.
     final titleStyle = TextStyle(
       fontFamily: 'sans-serif-condensed',
       fontSize: compact ? 32 : 48,
@@ -101,22 +100,19 @@ class _RadioHeaderState extends State<RadioHeader> {
       color: Colors.white,
       shadows: const [Shadow(color: Colors.black54, blurRadius: 6)],
     );
-    final showTitle = _hasMusic;
     final left = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
         logo,
-        if (showTitle) ...[
-          SizedBox(width: compact ? 10 : 16),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text('RÁDIO', style: titleStyle),
-              Text('O SOM DE LEONIDA', style: subtitleStyle),
-            ],
-          ),
-        ],
+        SizedBox(width: compact ? 10 : 16),
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('RÁDIO', style: titleStyle),
+            Text('O SOM DE LEONIDA', style: subtitleStyle),
+          ],
+        ),
       ],
     );
     final gear = Semantics(
@@ -159,14 +155,12 @@ class _RadioHeaderState extends State<RadioHeader> {
         horizontalPadding + (cutoutDiff < 0 ? -cutoutDiff : 0.0);
     final rightPadding =
         horizontalPadding + (cutoutDiff > 0 ? cutoutDiff : 0.0);
-    var leftWidth = logoHeight * 1280 / 972;
-    if (showTitle) {
-      final titleWidth = _textWidth(context, 'RÁDIO', titleStyle);
-      final subtitleWidth =
-          _textWidth(context, 'O SOM DE LEONIDA', subtitleStyle);
-      leftWidth += (compact ? 10 : 16) +
-          (titleWidth > subtitleWidth ? titleWidth : subtitleWidth);
-    }
+    final titleWidth = _textWidth(context, 'RÁDIO', titleStyle);
+    final subtitleWidth =
+        _textWidth(context, 'O SOM DE LEONIDA', subtitleStyle);
+    final leftWidth = logoHeight * 1280 / 972 +
+        (compact ? 10 : 16) +
+        (titleWidth > subtitleWidth ? titleWidth : subtitleWidth);
     final side = leftWidth > gearSize ? leftWidth : gearSize;
     final reserve = side + (compact ? 8 : 16);
     final safeInset = compact && !portrait
