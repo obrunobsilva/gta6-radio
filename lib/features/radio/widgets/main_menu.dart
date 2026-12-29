@@ -90,7 +90,9 @@ class _MainMenuState extends State<MainMenu> {
 
   Widget _item(MainSection item, double position) {
     final distance = (item.index - position).abs().clamp(0.0, 1.0);
-    final baseSize = widget.vertical ? (widget.compact ? 20.0 : 24.0) : 17.0;
+    // Fonte um pouco menor: EQUALIZADOR e PERSONALIZADO são
+    // palavras grandes e cortavam na coluna do menu.
+    final baseSize = widget.vertical ? (widget.compact ? 17.5 : 20.5) : 15.5;
     // Selecionado levemente maior, como na referência; o tamanho
     // acompanha o slide, crescendo ao chegar no centro.
     final fontSize = baseSize * (1.22 - 0.22 * distance);
@@ -161,7 +163,12 @@ class _MainMenuState extends State<MainMenu> {
                   height: slot,
                   child: Align(
                     alignment: Alignment.centerLeft,
-                    child: _item(item, position),
+                    // Encolhe se faltar largura: nunca corta.
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: _item(item, position),
+                    ),
                   ),
                 ),
               // Tracinho fixo no centro, ao lado do selecionado.

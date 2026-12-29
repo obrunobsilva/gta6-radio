@@ -44,12 +44,9 @@ class _PanelCard extends StatelessWidget {
   }
 }
 
-String _gainsSummary(List<double> gains) => gains
-    .map((gain) => gain.round() > 0 ? '+${gain.round()}' : '${gain.round()}')
-    .join('  ');
-
-/// Equalizador: só os presets prontos. O ajuste à mão mora na
-/// tela Personalizado, sem misturar as duas coisas.
+/// Equalizador: só os presets prontos, botão simples — clicou,
+/// ajustou, acabou. Sem cartão atrás nem texto de ganhos; o
+/// ajuste à mão mora na tela Personalizado.
 class EqualizerPresetsPanel extends StatelessWidget {
   const EqualizerPresetsPanel({super.key, required this.controller});
 
@@ -58,74 +55,43 @@ class EqualizerPresetsPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final settings = controller.settings;
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-      child: Center(
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 880),
-          child: _PanelCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final preset in kEqPresets.keys)
-                      ChoiceChip(
-                        label: Text(preset),
-                        selected: settings.eqPreset == preset,
-                        showCheckmark: false,
-                        backgroundColor:
-                            Colors.white.withValues(alpha: 0.12),
-                        selectedColor: Colors.white,
-                        side: BorderSide(
-                          color: Colors.white.withValues(alpha: 0.35),
-                        ),
-                        labelStyle: TextStyle(
-                          fontFamily: _font,
-                          fontSize: 17,
-                          fontWeight: settings.eqPreset == preset
-                              ? FontWeight.w700
-                              : FontWeight.w400,
-                          color: settings.eqPreset == preset
-                              ? Colors.black87
-                              : Colors.white,
-                        ),
-                        onSelected: (_) => _applyPreset(
-                          controller,
-                          preset,
-                          kEqPresets[preset]!,
-                        ),
-                      ),
-                  ],
-                ),
-                const SizedBox(height: 16),
-                Text(
-                  settings.eqPreset == kEqCustomPreset
-                      ? 'Tocando no Personalizado: '
-                          '${_gainsSummary(settings.eqCustomGainsDb)} dB'
-                      : '${settings.eqPreset}: '
-                          '${_gainsSummary(settings.eqGainsDb)} dB',
-                  style: const TextStyle(
+          child: Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final preset in kEqPresets.keys)
+                ChoiceChip(
+                  label: Text(preset),
+                  selected: settings.eqPreset == preset,
+                  showCheckmark: false,
+                  backgroundColor: Colors.black.withValues(alpha: 0.35),
+                  selectedColor: Colors.white,
+                  side: BorderSide(
+                    color: Colors.white.withValues(alpha: 0.45),
+                  ),
+                  labelStyle: TextStyle(
                     fontFamily: _font,
                     fontSize: 17,
-                    color: Colors.white70,
+                    fontWeight: settings.eqPreset == preset
+                        ? FontWeight.w700
+                        : FontWeight.w400,
+                    color: settings.eqPreset == preset
+                        ? Colors.black87
+                        : Colors.white,
+                  ),
+                  onSelected: (_) => _applyPreset(
+                    controller,
+                    preset,
+                    kEqPresets[preset]!,
                   ),
                 ),
-                const SizedBox(height: 6),
-                const Text(
-                  'Ganhos por banda: 60 Hz, 230 Hz, 910 Hz, '
-                  '3,6 kHz e 14 kHz. Para ajustar à mão, use '
-                  'o Personalizado no menu.',
-                  style: TextStyle(
-                    fontFamily: _font,
-                    fontSize: 15,
-                    color: Colors.white54,
-                  ),
-                ),
-              ],
-            ),
+            ],
           ),
         ),
       ),
