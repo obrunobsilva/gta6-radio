@@ -94,14 +94,16 @@ void main() {
 
   test('scan de pacote: dedupe, lixo e 0 byte fora', () async {
     final packageFile = File(p.join(tempDir.path, 'pacote.tar'));
-    await packageFile.writeAsBytes(buildTar({
-      'flash-fm/Artista - Musica.mp3': List.filled(100, 1),
-      'FLASH-FM/artista - musica.mp3': List.filled(200, 2),
-      '__MACOSX/flash-fm/._Artista - Musica.mp3': List.filled(50, 3),
-      'flash-fm/._Outra.mp3': List.filled(50, 4),
-      'flash-fm/Vazia.mp3': const [],
-      'vcrr/Outra - Faixa.mp3': List.filled(300, 5),
-    }));
+    await packageFile.writeAsBytes(
+      buildTar({
+        'flash-fm/Artista - Musica.mp3': List.filled(100, 1),
+        'FLASH-FM/artista - musica.mp3': List.filled(200, 2),
+        '__MACOSX/flash-fm/._Artista - Musica.mp3': List.filled(50, 3),
+        'flash-fm/._Outra.mp3': List.filled(50, 4),
+        'flash-fm/Vazia.mp3': const [],
+        'vcrr/Outra - Faixa.mp3': List.filled(300, 5),
+      }),
+    );
     final library = MusicLibrary(
       settings: AppSettings(
         sourceType: MusicSourceType.zipFile,

@@ -151,8 +151,10 @@ void main() {
         'vcrr/B.mp3': [4, 5, 6],
       });
       final data = ByteData.sublistView(bytes);
-      final centralSize = data.getUint32(bytes.length - 22 + 12,
-          Endian.little);
+      final centralSize = data.getUint32(
+        bytes.length - 22 + 12,
+        Endian.little,
+      );
       final centralStart = bytes.length - 22 - centralSize;
       final secondCentral =
           centralStart + 46 + 'flash-fm/A.mp3'.length;

@@ -59,9 +59,11 @@ void main() {
   }
 
   test('lista e extrai entrada válida', () async {
-    final file = await writeTar(buildTar({
-      'flash-fm/A.mp3': List.filled(1000, 7),
-    }));
+    final file = await writeTar(
+      buildTar({
+        'flash-fm/A.mp3': List.filled(1000, 7),
+      }),
+    );
     final reader = TarReader(file);
     final entries = await reader.entries();
     expect(entries.single.name, 'flash-fm/A.mp3');
@@ -74,10 +76,12 @@ void main() {
   });
 
   test('checksum de cabeçalho errado é erro', () async {
-    final bytes = Uint8List.fromList(buildTar({
-      'flash-fm/A.mp3': [1, 2, 3],
-      'vcrr/B.mp3': [4, 5, 6],
-    }));
+    final bytes = Uint8List.fromList(
+      buildTar({
+        'flash-fm/A.mp3': [1, 2, 3],
+        'vcrr/B.mp3': [4, 5, 6],
+      }),
+    );
     // Corrompe o nome no segundo cabeçalho (offset 1024):
     // o checksum dele deixa de conferir.
     bytes[1024] ^= 0xFF;
@@ -137,7 +141,7 @@ void main() {
     final out = BytesBuilder()
       ..add(tarHeader('./@LongLink', 1024 * 1024 + 1, 0x4C))
       ..add(Uint8List(1024 * 1024 + 1));
-    final padding = (512 - (1024 * 1024 + 1) % 512) % 512;
+    const padding = (512 - (1024 * 1024 + 1) % 512) % 512;
     out
       ..add(Uint8List(padding))
       ..add(tarHeader('flash-fm/A.mp3', 3, 0x30))
@@ -155,7 +159,7 @@ void main() {
     final out = BytesBuilder()
       ..add(tarHeader('pax_header', 1024 * 1024 + 1, 0x78))
       ..add(Uint8List(1024 * 1024 + 1));
-    final padding = (512 - (1024 * 1024 + 1) % 512) % 512;
+    const padding = (512 - (1024 * 1024 + 1) % 512) % 512;
     out
       ..add(Uint8List(padding))
       ..add(Uint8List(1024));
