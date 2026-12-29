@@ -24,8 +24,8 @@ class RadioHeader extends StatefulWidget {
   final bool compact;
 
   /// Celular em pé: título e logo menores, aviso em duas linhas.
-  /// "VICE CITY, LEONIDA" vai no topo de tudo, acima da logo,
-  /// do título e da engrenagem.
+  /// "VICE CITY, LEONIDA" não aparece em pé (aperta o topo);
+  /// só deitado e na multimídia, acima da engrenagem.
   final bool portrait;
 
   static const viceStyle = TextStyle(
@@ -148,7 +148,7 @@ class _RadioHeaderState extends State<RadioHeader> {
     );
     // Deitado e multimídia: "VICE CITY, LEONIDA" logo acima
     // da engrenagem, alinhado à direita, como era antes do
-    // redesenho do título. Em pé ele vai no topo de tudo.
+    // redesenho do título. Em pé ele não aparece.
     final right = portrait
         ? gear
         : Column(
@@ -267,20 +267,7 @@ class _RadioHeaderState extends State<RadioHeader> {
         rightPadding,
         0,
       ),
-      child: portrait
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Text(
-                  'VICE CITY, LEONIDA',
-                  textAlign: TextAlign.right,
-                  style: RadioHeader.viceStyle,
-                ),
-                const SizedBox(height: 4),
-                content,
-              ],
-            )
-          : content,
+      child: content,
     );
   }
 
