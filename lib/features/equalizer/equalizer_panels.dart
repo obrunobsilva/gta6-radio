@@ -305,7 +305,7 @@ class CustomEqualizerPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final hint = const Text(
+    const hint = Text(
       'Mexer nos controles salva como Personalizado, com a '
       'última configuração que você fez.',
       style: TextStyle(

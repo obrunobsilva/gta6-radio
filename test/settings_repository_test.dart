@@ -39,11 +39,17 @@ void main() {
 
   test('presets têm 5 bandas dentro da faixa dos controles', () {
     for (final entry in kEqPresets.entries) {
-      expect(entry.value, hasLength(kEqBandLabels.length),
-          reason: entry.key);
+      expect(
+        entry.value,
+        hasLength(kEqBandLabels.length),
+        reason: entry.key,
+      );
       for (final gain in entry.value) {
-        expect(gain, inInclusiveRange(kEqMinDb, kEqMaxDb),
-            reason: entry.key);
+        expect(
+          gain,
+          inInclusiveRange(kEqMinDb, kEqMaxDb),
+          reason: entry.key,
+        );
       }
     }
     expect(kEqPresets['Plano'], [0, 0, 0, 0, 0]);
