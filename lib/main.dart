@@ -33,16 +33,21 @@ Future<void> main() async {
   );
 
   final controller = RadioController(handler: handler, equalizer: equalizer);
-  await controller.init();
 
   // Tela cheia já na abertura, sem a barra piscar antes.
   await aplicarTelaCheia();
 
+  // UI primeiro, sintonia depois: abrir o app tocando a
+  // primeira faixa enquanto a tela ainda infla o primeiro
+  // frame competia com o áudio aquecendo e pipocava até
+  // estabilizar. A tela de carregamento cobre a espera.
   runApp(Gta6RadioApp(controller: controller));
-
-  // Android 13+: sem a permissão não há notificação de mídia.
-  // Pedido após o runApp; negado, a rádio toca sem notificação.
-  unawaited(
-    Permission.notification.request().then((_) {}, onError: (_) {}),
-  );
+  unawaited(() async {
+    await controller.init();
+    // Android 13+: sem a permissão não há notificação de
+    // mídia. Pedido só depois da primeira sintonia, para o
+    // diálogo não competir com a abertura; negado, a rádio
+    // toca sem notificação.
+    await Permission.notification.request();
+  }());
 }

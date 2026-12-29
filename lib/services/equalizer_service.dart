@@ -48,13 +48,24 @@ class EqualizerService {
   bool? _desiredVolumeGain;
   bool? _appliedVolumeGain;
 
-  Future<void> init(
+  /// Primeira aplicação, antes do play da primeira faixa.
+  /// Sem retry em segundo plano: se os parâmetros ainda não
+  /// pegaram, tentar de novo aos 2/4/8/15/30 s caía no meio
+  /// da primeira música, pipocando até normalizar. Falhou,
+  /// quem tenta de novo é a próxima sintonia, antes do play
+  /// dela — igual à troca de estação, que toca limpa.
+  /// True só se EQ e ganho aplicaram de verdade.
+  Future<bool> init(
     List<double> gainsDb, {
     bool volumeGainEnabled = true,
   }) async {
     _desiredGainsDb = List<double>.of(gainsDb);
-    await _enqueueApply();
-    await applyVolumeGain(volumeGainEnabled);
+    final gainsOk = await _enqueueApply(retry: false);
+    final gainOk = await applyVolumeGain(
+      volumeGainEnabled,
+      retry: false,
+    );
+    return gainsOk && gainOk;
   }
 
   /// Liga/desliga o ganho extra. Ligado é sempre o teto
@@ -62,13 +73,17 @@ class EqualizerService {
   /// padrão. Sem suporte no aparelho, no-op silencioso,
   /// com novas tentativas se o efeito ainda não pegou
   /// (mesma situação dos parâmetros do equalizador).
-  Future<void> applyVolumeGain(bool enabled) async {
+  Future<bool> applyVolumeGain(
+    bool enabled, {
+    bool retry = true,
+  }) async {
     if (_desiredVolumeGain == enabled &&
         _appliedVolumeGain == enabled) {
-      return;
+      return true;
     }
     _desiredVolumeGain = enabled;
-    if (await _tryApplyVolumeGain(enabled)) return;
+    if (await _tryApplyVolumeGain(enabled)) return true;
+    if (!retry) return false;
     unawaited(() async {
       for (final delay in const [2, 4, 8, 15, 30]) {
         await Future<void>.delayed(Duration(seconds: delay));
@@ -78,6 +93,7 @@ class EqualizerService {
         if (await _tryApplyVolumeGain(enabled)) return;
       }
     }());
+    return false;
   }
 
   Future<bool> _tryApplyVolumeGain(bool enabled) async {
@@ -109,13 +125,15 @@ class EqualizerService {
   /// Enfileira a aplicação dos ganhos desejados. Aplicação
   /// substituída por outra mais nova nem começa (ou para no
   /// meio): o que fica no aparelho é sempre o último ajuste.
-  Future<void> _enqueueApply() {
+  Future<bool> _enqueueApply({bool retry = true}) {
     final generation = ++_applyGeneration;
+    var applied = false;
     _applyChain = _applyChain.then((_) async {
       if (generation != _applyGeneration) return;
-      if (!await _tryApply(generation)) _scheduleRetry(generation);
+      applied = await _tryApply(generation);
+      if (!applied && retry) _scheduleRetry(generation);
     });
-    return _applyChain;
+    return _applyChain.then((_) => applied);
   }
 
   bool _sameGains(List<double> a, List<double>? b) {

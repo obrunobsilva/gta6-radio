@@ -845,21 +845,25 @@ class RadioController extends ChangeNotifier {
         if (position > Duration.zero) await player.seek(position);
       }
       if (stale()) return;
-      // Primeira faixa (abertura) NÃO espera buffer: esperar
-      // com a fonte preparada e pausada antes de aplicar os
-      // efeitos deixava a primeira música zumbindo/falhando
-      // sem parar, até trocar de estação. Na abertura volta
-      // o caminho anterior, que não zumbia; a espera de
-      // buffer vale nas trocas de estação, com o chiado
-      // cobrindo a espera.
+      // Abertura igual à troca de estação, que toca limpa:
+      // play só com buffer depois do seek. Na abertura o
+      // buffer ainda está aquecendo (player novo, seek pro
+      // meio da música) e tocar com ele enchendo pipocava
+      // por um tempo, até estabilizar. Primeira faixa
+      // espera buffer maior; nas trocas o chiado cobre.
       final firstPlay = !_effectsApplied;
-      if (!firstPlay) {
-        // Play só com buffer depois do seek (o chiado cobre a
-        // espera): buffer enchendo com a música já tocando era
-        // pipocadinha nos primeiros segundos, depois resolvia.
-        await _waitBuffered(position, duration: duration, stale: stale);
-        if (stale()) return;
-      }
+      await _waitBuffered(
+        position,
+        duration: duration,
+        stale: stale,
+        ahead: firstPlay
+            ? const Duration(seconds: 3)
+            : const Duration(seconds: 1),
+        timeout: firstPlay
+            ? const Duration(seconds: 2)
+            : const Duration(milliseconds: 700),
+      );
+      if (stale()) return;
       _consecutivePlayErrors = 0;
       currentTrack = track;
       if (_history.isEmpty || _history.last != track) {
@@ -878,40 +882,37 @@ class RadioController extends ChangeNotifier {
       // preparada (sessão de áudio ativa, parâmetros existem)
       // e antes do play — nada de retry no meio da música.
       if (firstPlay) {
-        _effectsApplied = true;
         try {
-          await equalizer
+          // Sem retry em segundo plano (ver EqualizerService):
+          // falhou aqui, a próxima sintonia tenta de novo
+          // antes do play dela. Nada de efeito reaplicando
+          // no meio da primeira música.
+          _effectsApplied = await equalizer
               .init(
                 settings.eqGainsDb,
                 volumeGainEnabled: settings.volumeGainEnabled,
               )
               .timeout(const Duration(seconds: 2));
         } catch (_) {
-          // Efeito lento não trava a abertura; o retry interno
-          // do serviço continua como reserva.
+          // Efeito lento não trava a abertura.
+          _effectsApplied = false;
         }
         if (stale()) return;
       }
       // Não aguardar play(): no just_audio o Future só completa ao
       // pausar/terminar; aguardar travaria troca de estação e próxima.
       // O chiado resolve junto, por cima do começo da música.
-      // Entrada sempre com fade curto: play seco logo depois de
-      // trocar a fonte/seek/efeitos reengatarem estalava no
-      // começo da faixa; o fade mascara sem atrasar a entrada.
-      // Abertura com o fade de 300 ms de antes: o de 160 ms
-      // junto da espera de buffer foi o que entrou quando a
-      // primeira faixa passou a zumbir sem parar.
-      await _entryPlay(milliseconds: firstPlay ? 300 : 160);
+      // Entrada sempre com o mesmo fade curto da troca de
+      // estação: play seco logo depois de trocar a
+      // fonte/seek/efeitos reengatarem estalava no começo
+      // da faixa; o fade mascara sem atrasar a entrada.
+      await _entryPlay();
       if (noiseOn) unawaited(_noise.resolve());
       notifyListeners();
-      // Na abertura a próxima enfileira já, como antes: o
-      // atraso de 2 s é só pras trocas de estação, onde o
-      // queue.add no começo da faixa pipocava.
-      _scheduleQueueNext(
-        delay: firstPlay
-            ? Duration.zero
-            : const Duration(seconds: 2),
-      );
+      // Próxima enfileirada só depois da entrada, abertura
+      // incluída: queue.add preparando outra fonte bem no
+      // começo da faixa competia com o buffer dela.
+      _scheduleQueueNext();
     } catch (e) {
       if (stale()) return;
       if (noiseOn) unawaited(_noise.stop());
@@ -1036,18 +1037,21 @@ class RadioController extends ChangeNotifier {
     }
   }
 
-  /// Espera o buffer passar do ponto de entrada (teto de
-  /// 700 ms: arquivo local enche na hora; o chiado cobre).
+  /// Espera o buffer passar do ponto de entrada. Troca de
+  /// estação: 1 s de buffer, teto de 700 ms (o chiado
+  /// cobre). Abertura: 3 s de buffer, teto de 2 s — o
+  /// player ainda está aquecendo e tocar com o buffer
+  /// enchendo pipocava até estabilizar.
   Future<void> _waitBuffered(
     Duration position, {
     Duration? duration,
     required bool Function() stale,
+    Duration ahead = const Duration(seconds: 1),
+    Duration timeout = const Duration(milliseconds: 700),
   }) async {
-    var target = position + const Duration(seconds: 1);
+    var target = position + ahead;
     if (duration != null && target > duration) target = duration;
-    final deadline = DateTime.now().add(
-      const Duration(milliseconds: 700),
-    );
+    final deadline = DateTime.now().add(timeout);
     while (!stale() && DateTime.now().isBefore(deadline)) {
       if (player.bufferedPosition >= target) return;
       if (player.processingState == ProcessingState.ready &&
