@@ -30,7 +30,9 @@ class SettingsRepository {
     // com ganhos salvos também vira Personalizado, sem perder nada.
     final storedPreset = prefs.getString(_kEqPreset);
     final preset = switch (storedPreset) {
-      null => 'Plano',
+      null => 'Padrão',
+      // 'Plano' era o nome antigo do preset zerado.
+      'Plano' => 'Padrão',
       // Nomes antigos do ajuste à mão migram sem perder ganhos.
       'Manual' || 'Personalizada' => kEqCustomPreset,
       final p when kEqPresets.containsKey(p) || p == kEqCustomPreset => p,
@@ -52,7 +54,11 @@ class SettingsRepository {
       // a primeira visível com músicas).
       lastStationId: stationById(prefs.getString(_kLastStation) ?? '')?.id,
       eqPreset: preset,
-      eqGainsDb: gains,
+      // Preset pronto manda nos ganhos: assim a normalização
+      // de volume das curvas vale também para quem já tinha
+      // um preset salvo com os reforços antigos. Ajuste à
+      // mão (Personalizado) mantém os ganhos salvos.
+      eqGainsDb: kEqPresets[preset] ?? gains,
       // Sem personalizada salva ainda, a última à mão é a atual.
       eqCustomGainsDb:
           customRaw == null && preset == kEqCustomPreset

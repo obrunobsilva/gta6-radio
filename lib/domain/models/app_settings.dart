@@ -11,7 +11,7 @@ class AppSettings {
     this.sourcePath = '',
     this.disabledStationIds = const <String>{},
     this.lastStationId,
-    this.eqPreset = 'Plano',
+    this.eqPreset = 'Padrão',
     this.eqGainsDb = const <double>[0, 0, 0, 0, 0],
     this.eqCustomGainsDb = const <double>[0, 0, 0, 0, 0],
     this.tuningNoiseEnabled = true,
@@ -100,30 +100,35 @@ const List<String> kEqBandLabels = [
 
 /// Presets prontos, ganhos em dB por banda (60 Hz → 14 kHz).
 ///
-/// Os de estilo seguem os presets padrão do equalizador de
-/// 5 bandas do Android (Normal, Classical, Dance, Folk,
-/// Heavy Metal, Hip Hop, Jazz, Pop, Rock), com dois ajustes
-/// para não exagerar: o médio do Heavy Metal desce de +9
-/// para +5 dB e o Pop é suavizado. Funk deriva de Hip Hop +
-/// Dance, com grave mais presente. Carro, Celular e Fone de
-/// ouvido cobrem onde o app toca: alto-falante de porta,
-/// alto-falante pequeno do celular (sem grave de 60 Hz para
-/// reproduzir, presença reforçada) e fone (sorriso leve).
+/// Os de estilo seguem as curvas dos presets padrão do
+/// equalizador de 5 bandas do Android (Normal, Classical,
+/// Dance, Folk, Heavy Metal, Hip Hop, Jazz, Pop, Rock), com
+/// dois ajustes para não exagerar: o médio do Heavy Metal
+/// desce e o Pop é suavizado. Funk deriva de Hip Hop +
+/// Dance. Carro, Celular e Fone de ouvido cobrem onde o app
+/// toca.
+///
+/// Todas as curvas são normalizadas para média perto de
+/// 0 dB: sem isso, os presets antigos eram quase só reforço
+/// (+3 a +5 dB em várias bandas) e o Padrão, zerado, soava
+/// estupidamente baixo em comparação — trocar de preset
+/// mudava o volume geral, não só o timbre. Normalizado, o
+/// preset muda a cor do som e o volume fica onde estava.
 const Map<String, List<double>> kEqPresets = {
-  'Plano': [0, 0, 0, 0, 0],
-  'Normal': [3, 0, 0, 0, 3],
-  'Carro': [3, 1, 0, 1, 2],
-  'Celular': [-3, 0, 2, 3, 1],
-  'Fone de ouvido': [2, 0, -1, 1, 2],
-  'Graves fortes': [5, 3, 0, 0, 1],
+  'Padrão': [0, 0, 0, 0, 0],
+  'Normal': [2, -1, -1, -1, 2],
+  'Carro': [2, 0, -1, 0, 1],
+  'Celular': [-4, -1, 1, 2, 0],
+  'Fone de ouvido': [1, -1, -2, 0, 1],
+  'Graves fortes': [3, 1, -2, -2, -1],
   'Voz clara': [-2, -1, 3, 2, 0],
-  'Pop': [-1, 2, 4, 1, -1],
-  'Rock': [5, 3, -1, 3, 5],
-  'Hip Hop': [5, 3, 0, 1, 3],
-  'Funk': [6, 3, -1, 2, 3],
-  'Dance': [6, 0, 2, 4, 1],
-  'Jazz': [4, 2, -2, 2, 5],
-  'Clássica': [5, 3, -2, 4, 4],
-  'Folk': [3, 0, 0, 2, -1],
-  'Heavy Metal': [4, 1, 5, 3, 0],
+  'Pop': [-2, 1, 3, 0, -2],
+  'Rock': [2, 0, -4, 0, 2],
+  'Hip Hop': [3, 1, -2, -1, 1],
+  'Funk': [3, 0, -4, -1, 0],
+  'Dance': [3, -3, -1, 1, -2],
+  'Jazz': [2, 0, -4, 0, 3],
+  'Clássica': [2, 0, -5, 1, 1],
+  'Folk': [2, -1, -1, 1, -2],
+  'Heavy Metal': [1, -2, 2, 0, -3],
 };

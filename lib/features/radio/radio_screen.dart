@@ -82,6 +82,16 @@ class _RadioScreenState extends State<RadioScreen> {
     // Sincronização programática assume a rolagem: o fim dela não
     // é assento de toque nem de arrasto.
     if (!_userDragging) _tapScrolling = false;
+    if (_section != MainSection.radio) {
+      // Fileira fora de cena: salta direto, sem animação, para
+      // voltar já centrada na estação que está tocando.
+      if (_pageController?.hasClients ?? false) {
+        _programmaticScrolling = true;
+        _pageController!.jumpToPage(index);
+        scheduleMicrotask(() => _programmaticScrolling = false);
+      }
+      return;
+    }
     if (_pageController?.hasClients ?? false) {
       _programmaticScrolling = true;
       unawaited(
@@ -130,6 +140,7 @@ class _RadioScreenState extends State<RadioScreen> {
   }
 
   void _onPageChanged(int page) {
+    if (_section != MainSection.radio) return;
     // Sintonizar é no assento, não ao cruzar metade do caminho —
     // mas a faixa da estação provável já pré-carrega aqui, para
     // no assento ser só play(), sem delay.
@@ -167,6 +178,9 @@ class _RadioScreenState extends State<RadioScreen> {
   /// `dragDetails` só vem em gesto do usuário — abertura, reancorar
   /// e sincronização programática passam direto.
   bool _onScrollNotification(ScrollNotification notification) {
+    // Rolagem das outras seções (presets/sliders) nunca é
+    // gesto na fileira: não sintoniza nem dispara chiado.
+    if (_section != MainSection.radio) return false;
     final dragDetails = switch (notification) {
       ScrollStartNotification(:final dragDetails) => dragDetails,
       ScrollUpdateNotification(:final dragDetails) => dragDetails,
@@ -227,6 +241,27 @@ class _RadioScreenState extends State<RadioScreen> {
   void _selectSection(MainSection section) {
     if (section == _section) return;
     setState(() => _section = section);
+    if (section == MainSection.radio) {
+      // Voltar para a Rádio mantém a estação tocando centrada
+      // na fileira, sem sintonizar de novo nem mexer no som.
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _section != MainSection.radio) return;
+        final stations = controller.visibleStations;
+        final current = controller.currentStation;
+        if (current == null || stations.isEmpty) return;
+        final index = stations.indexWhere((s) => s.id == current.id);
+        if (index < 0) return;
+        _page = index;
+        final pageController = _pageController;
+        if (pageController == null || !pageController.hasClients) {
+          return;
+        }
+        if ((pageController.page?.round() ?? index) == index) return;
+        _programmaticScrolling = true;
+        pageController.jumpToPage(index);
+        scheduleMicrotask(() => _programmaticScrolling = false);
+      });
+    }
   }
 
   /// EQUAL/PERSON com os controles de reprodução
@@ -323,39 +358,52 @@ class _RadioScreenState extends State<RadioScreen> {
                 fadeBeforeX: fadeBeforeX,
               ),
           };
-          final content = switch (_section) {
-            MainSection.radio => radio,
-            MainSection.equalizer => _withControls(
-                EqualizerPresetsPanel(controller: controller),
-                compact: compact,
-                leftInset: portrait ? 0 : menuWidth,
-              ),
-            MainSection.custom => _withControls(
-                CustomEqualizerPanel(
-                  controller: controller,
-                  vertical: portrait,
-                ),
-                compact: compact,
-                leftInset: portrait ? 0 : menuWidth,
-              ),
-          };
+          Widget contentFor(MainSection section) => switch (section) {
+                MainSection.radio => radio,
+                MainSection.equalizer => _withControls(
+                    EqualizerPresetsPanel(controller: controller),
+                    compact: compact,
+                    leftInset: portrait ? 0 : menuWidth,
+                  ),
+                MainSection.custom => _withControls(
+                    CustomEqualizerPanel(
+                      controller: controller,
+                      vertical: portrait,
+                    ),
+                    compact: compact,
+                    leftInset: portrait ? 0 : menuWidth,
+                  ),
+              };
           final menu = MainMenu(
             section: _section,
             onSelected: _selectSection,
             vertical: !portrait,
             compact: compact,
           );
-          // Troca de seção com fade curto, sem corte seco. A
-          // chave por seção evita duas fileiras com o mesmo
-          // PageController ao voltar rápido para a Rádio.
-          final animatedContent = AnimatedSwitcher(
-            duration: const Duration(milliseconds: 180),
-            switchInCurve: Curves.easeOut,
-            switchOutCurve: Curves.easeIn,
-            child: KeyedSubtree(
-              key: ValueKey(_section),
-              child: content,
-            ),
+          // Seções sempre montadas, troca com fade curto. Antes
+          // o AnimatedSwitcher desmontava a Rádio ao sair dela:
+          // o PageView remontava na página inicial do
+          // PageController e a estação tocando voltava fora do
+          // centro, dessincronizada da fileira. Montada, a
+          // posição da fileira não se perde.
+          final animatedContent = Stack(
+            children: [
+              for (final section in MainSection.values)
+                Positioned.fill(
+                  child: AnimatedOpacity(
+                    opacity: section == _section ? 1 : 0,
+                    duration: const Duration(milliseconds: 180),
+                    curve: Curves.easeOut,
+                    child: IgnorePointer(
+                      ignoring: section != _section,
+                      child: ExcludeSemantics(
+                        excluding: section != _section,
+                        child: contentFor(section),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
           );
           return Column(
             children: [

@@ -22,6 +22,14 @@ class EqualizerService {
   List<double>? _appliedGainsDb;
   bool _retrying = false;
 
+  /// Aplicações são serializadas e só a mais recente vale.
+  /// Antes, cada tick do slider disparava um applyGains sem
+  /// esperar o anterior: os loops de setGain se intercalavam
+  /// e uma aplicação antiga podia terminar depois da nova,
+  /// deixando o som se reajustando sozinho ao voltar de tela.
+  int _applyGeneration = 0;
+  Future<void> _applyChain = Future<void>.value();
+
   AudioPipeline get pipeline =>
       AudioPipeline(androidAudioEffects: [equalizer]);
 
@@ -32,7 +40,7 @@ class EqualizerService {
     } catch (_) {
       return;
     }
-    if (!await _tryApply()) _scheduleRetry();
+    await _enqueueApply();
   }
 
   Future<void> applyGains(List<double> gainsDb) async {
@@ -41,7 +49,19 @@ class EqualizerService {
       return;
     }
     _desiredGainsDb = List<double>.of(gainsDb);
-    if (!await _tryApply()) _scheduleRetry();
+    await _enqueueApply();
+  }
+
+  /// Enfileira a aplicação dos ganhos desejados. Aplicação
+  /// substituída por outra mais nova nem começa (ou para no
+  /// meio): o que fica no aparelho é sempre o último ajuste.
+  Future<void> _enqueueApply() {
+    final generation = ++_applyGeneration;
+    _applyChain = _applyChain.then((_) async {
+      if (generation != _applyGeneration) return;
+      if (!await _tryApply(generation)) _scheduleRetry(generation);
+    });
+    return _applyChain;
   }
 
   bool _sameGains(List<double> a, List<double>? b) {
@@ -55,7 +75,8 @@ class EqualizerService {
   /// Aplica os ganhos desejados; false se os parâmetros do efeito
   /// ainda não chegaram (em alguns aparelhos só vêm depois que uma
   /// música carrega).
-  Future<bool> _tryApply() async {
+  Future<bool> _tryApply(int generation) async {
+    if (generation != _applyGeneration) return true;
     final gainsDb = _desiredGainsDb;
     if (gainsDb == null || gainsDb.isEmpty) return true;
     if (_sameGains(gainsDb, _appliedGainsDb)) return true;
@@ -72,6 +93,9 @@ class EqualizerService {
     if (params == null) return false;
     final bands = params.bands;
     for (var i = 0; i < bands.length; i++) {
+      // Ajuste mais novo chegou no meio: abandona este, o
+      // enfileirado aplica o valor final inteiro.
+      if (generation != _applyGeneration) return true;
       final slot = bands.length == 1
           ? 0
           : (i * (gainsDb.length - 1) / (bands.length - 1)).round();
@@ -85,17 +109,22 @@ class EqualizerService {
         return false;
       }
     }
-    _appliedGainsDb = List<double>.of(gainsDb);
+    if (generation == _applyGeneration) {
+      _appliedGainsDb = List<double>.of(gainsDb);
+    }
     return true;
   }
 
-  void _scheduleRetry() {
+  void _scheduleRetry(int generation) {
     if (_retrying) return;
     _retrying = true;
     unawaited(() async {
       for (final delay in const [2, 4, 8, 15, 30]) {
         await Future<void>.delayed(Duration(seconds: delay));
-        if (await _tryApply()) break;
+        // Ajuste mais novo já entrou na fila: ele se aplica
+        // sozinho, a tentativa antiga não mexe mais no som.
+        if (generation != _applyGeneration) break;
+        if (await _tryApply(generation)) break;
       }
       _retrying = false;
     }());
