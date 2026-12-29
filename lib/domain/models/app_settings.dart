@@ -71,19 +71,22 @@ class AppSettings {
   }
 }
 
-/// Teto do ganho extra, em dB. As músicas normalizadas
-/// (-14 LUFS, pico em -1,5 dB) têm folga, e o efeito do
-/// Android comprime o que passaria do teto em vez de
-/// clipar: +6 dB é o máximo sem chiar/distorcer.
-const double kVolumeGainDb = 6;
+/// Teto do ganho extra, em dB. O LoudnessEnhancer do Android
+/// não é ganho cru: ele levanta e comprime/limita o que
+/// passaria do teto. Com +6 dB, as músicas normalizadas
+/// (-14 LUFS, pico em -1,5 dB) viviam encostadas no
+/// limitador e a compressão bombeava com o grave, virando
+/// falhinha audível no meio da música. Com +3 dB só os
+/// picos encostam: reforço claro sem bombear.
+const double kVolumeGainDb = 3;
 
 /// Ganho do chiado quando o switch está ligado. O chiado toca
 /// num player próprio, fora da cadeia de efeitos da música:
-/// sem reforço próprio, os +6 dB da música deixavam ele para
+/// sem reforço próprio, o ganho da música deixava ele para
 /// trás e ele sumia na troca. Um pouco abaixo do teto da
 /// música para acompanhar sem ficar estridente, porque o
 /// chiado é ruído contínuo com energia nos agudos.
-const double kTuningNoiseVolumeGainDb = 4.5;
+const double kTuningNoiseVolumeGainDb = 2;
 
 /// Nome do preset que guarda a última equalização feita à mão.
 const String kEqCustomPreset = 'Personalizado';

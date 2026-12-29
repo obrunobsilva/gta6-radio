@@ -28,7 +28,7 @@ class TuningNoise {
       handleInterruptions: false,
       // Player próprio fica fora da cadeia de efeitos da
       // música: sem este LoudnessEnhancer, o ganho de volume
-      // (+6 dB) levantava só a música e o chiado sumia atrás
+      // levantava só a música e o chiado sumia atrás
       // dela. O reforço dele é um pouco menor para não ficar
       // estridente (ver kTuningNoiseVolumeGainDb).
       audioPipeline: AudioPipeline(

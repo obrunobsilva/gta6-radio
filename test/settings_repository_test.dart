@@ -18,10 +18,13 @@ void main() {
 
   test('chiado acompanha o ganho sem passar do teto da música', () {
     // Player próprio, fora da cadeia da música: precisa de
-    // reforço próprio, um pouco abaixo dos +6 dB dela para
+    // reforço próprio, um pouco abaixo do teto dela para
     // não ficar estridente.
     expect(kTuningNoiseVolumeGainDb, greaterThan(0));
     expect(kTuningNoiseVolumeGainDb, lessThan(kVolumeGainDb));
+    // Teto da música: acima de +3 dB o LoudnessEnhancer
+    // comprime o tempo todo e a música ganha falhinhas.
+    expect(kVolumeGainDb, lessThanOrEqualTo(3));
   });
 
   test('ganho de volume desligado persiste', () async {
