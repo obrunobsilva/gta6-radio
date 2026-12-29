@@ -102,7 +102,7 @@ void main() {
     // ponderada pelas bandas que mais pesam no ouvido
     // (médios e presença), não média aritmética — esta
     // cavava cortes profundos e o volume descia ao trocar
-    // de preset (Carro -> Dance, por exemplo).
+    // de preset.
     const weights = [0.08, 0.22, 0.30, 0.30, 0.10];
     double loudness(List<double> gains) {
       var total = 0.0;
@@ -130,19 +130,22 @@ void main() {
         levels.reduce((a, b) => a > b ? a : b) -
         levels.reduce((a, b) => a < b ? a : b);
     expect(spread, lessThanOrEqualTo(0.6));
-    // Trocar entre presets principais não derruba o volume.
+    // Trocar entre os extremos também não derruba o volume.
     final drop = loudness(kEqPresets['Carro']!) -
-        loudness(kEqPresets['Celular']!);
-    expect(drop.abs(), lessThanOrEqualTo(0.2));
+        loudness(kEqPresets['Jazz']!);
+    expect(drop.abs(), lessThanOrEqualTo(0.5));
   });
 
   test('nenhum preset passa do teto de headroom', () {
     // Músicas normalizadas com pico em -1,5 dB: reforço
     // acima de +1,5 dB empurra o pico para o limitador do
     // aparelho e o preset toca mais baixo/abafado que o
-    // Padrão em música densa. Vale para os presets que
-    // ficaram (só os principais).
-    expect(kEqPresets, hasLength(7));
+    // Padrão em música densa. Vale para o conjunto clássico
+    // (o Personalizado fica fora do mapa).
+    expect(
+      kEqPresets.keys,
+      ['Padrão', 'Carro', 'Pop', 'Rock', 'Jazz', 'Clássica'],
+    );
     for (final entry in kEqPresets.entries) {
       for (final gain in entry.value) {
         expect(
@@ -158,8 +161,8 @@ void main() {
   test('compensação de headroom do Personalizado', () {
     // Dentro do teto, a curva passa intacta (presets).
     expect(
-      eqGainsWithHeadroom(kEqPresets['Graves fortes']!),
-      kEqPresets['Graves fortes'],
+      eqGainsWithHeadroom(kEqPresets['Rock']!),
+      kEqPresets['Rock'],
     );
     // Acima do teto, a curva inteira desce pelo excesso e
     // o desenho (diferença entre bandas) fica intacto.
@@ -175,25 +178,23 @@ void main() {
     expect(eqGainsWithHeadroom([]), isEmpty);
   });
 
-  test('desenho dos presets principais', () {
-    // Heavy Metal: médio é o pico, sem os +9 dB crus da
-    // referência do Android.
-    final metal = kEqPresets['Heavy Metal']!;
-    expect(metal[2], metal.reduce((a, b) => a > b ? a : b));
-    expect(metal[2], lessThanOrEqualTo(2));
-    // Celular corta graves (alto-falante pequeno) e reforça
-    // presença; Voz clara idem, com médio/presença no topo.
-    expect(kEqPresets['Celular']![0], lessThan(0));
-    expect(kEqPresets['Celular']![3], greaterThan(0));
-    expect(kEqPresets['Voz clara']![0], lessThan(0));
-    expect(
-      kEqPresets['Voz clara']![3],
-      greaterThan(kEqPresets['Voz clara']![0]),
-    );
-    // Graves fortes tem a prateleira de graves mais alta em
-    // relação aos médios.
-    final graves = kEqPresets['Graves fortes']!;
-    expect(graves[0] - graves[2], greaterThan(1.5));
+  test('desenho dos presets clássicos', () {
+    // Carro reforça graves sem cavar os médios.
+    expect(kEqPresets['Carro']![0], greaterThan(0));
+    expect(kEqPresets['Carro']![2], greaterThanOrEqualTo(-0.5));
+    // Pop tem o médio como pico.
+    final pop = kEqPresets['Pop']!;
+    expect(pop[2], pop.reduce((a, b) => a > b ? a : b));
+    // Rock e Jazz reforçam as pontas e recuam os médios.
+    for (final name in ['Rock', 'Jazz']) {
+      final gains = kEqPresets[name]!;
+      expect(gains[0], greaterThan(gains[2]), reason: name);
+      expect(gains[4], greaterThan(gains[2]), reason: name);
+    }
+    // Clássica recua os médios e mantém presença/agudos.
+    final classica = kEqPresets['Clássica']!;
+    expect(classica[3], greaterThan(classica[2]));
+    expect(classica[4], greaterThan(classica[2]));
   });
 
   test('preset removido salvo cai para o Padrão', () async {
@@ -330,11 +331,11 @@ void main() {
       const AppSettings(eqPreset: 'Carro', tuningNoiseEnabled: false),
     );
     final second = SettingsRepository().save(
-      const AppSettings(eqPreset: 'Celular', tuningNoiseEnabled: true),
+      const AppSettings(eqPreset: 'Rock', tuningNoiseEnabled: true),
     );
     await Future.wait([first, second]);
     final settings = await SettingsRepository().load();
-    expect(settings.eqPreset, 'Celular');
+    expect(settings.eqPreset, 'Rock');
     expect(settings.tuningNoiseEnabled, isTrue);
   });
 

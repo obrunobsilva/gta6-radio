@@ -172,38 +172,31 @@ const List<String> kEqBandLabels = [
 
 /// Presets prontos, ganhos em dB por banda (60 Hz → 14 kHz).
 ///
-/// Só os principais: Padrão, Carro, Celular, Fone de ouvido,
-/// Graves fortes, Voz clara e Heavy Metal. Os de gênero
-/// (Normal, Pop, Rock, Hip Hop, Funk, Dance, Jazz, Clássica
-/// e Folk) saíram — quem tinha um deles salvo cai para o
-/// Padrão no load (ver [kEqRemovedPresets]), sem quebrar.
+/// Conjunto clássico de multimídia: Padrão, Carro, Pop,
+/// Rock, Jazz e Clássica, além do Personalizado. Presets de
+/// aparelho e os demais de gênero saíram — quem tinha um
+/// deles salvo cai para o Padrão no load (ver
+/// [kEqRemovedPresets]), sem perder o Personalizado.
 ///
-/// Heavy Metal segue o desenho do preset de referência do
-/// equalizador de 5 bandas do Android (médio é o pico),
-/// comprimido para não cavar cortes fundos nem derrubar o
-/// loudness percebido. Carro, Celular, Fone de ouvido,
-/// Graves fortes e Voz clara são do app, desenhados no
-/// mesmo critério de loudness parelho entre presets.
+/// As curvas seguem os desenhos clássicos de cada preset,
+/// comprimidos para não cavar cortes fundos nem derrubar o
+/// loudness percebido ao trocar de um para outro.
 ///
 /// Nenhum preset passa de [kEqMaxBoostDb] em banda nenhuma:
 /// acima da folga de pico das músicas (-1,5 dB), o
 /// limitador do aparelho segurava o corpo e o preset soava
-/// mais baixo/abafado que o Padrão. Em Celular, Voz clara e
-/// Graves fortes bandas vizinhas reforçam juntas; a vizinha
-/// desceu 0,5 dB para a soma na sobreposição dos filtros
-/// também ficar dentro do teto. Com o ganho de volume
+/// mais baixo/abafado que o Padrão. Com o ganho de volume
 /// ligado (+1,5 dB), o excesso típico sobre o teto fica
-/// abaixo de 0,7 dB nos presets restantes — o limitador
-/// só encosta nos picos, sem bombear como no cenário
-/// antigo (+3 dB de ganho com preset de +2 dB).
+/// abaixo de 0,7 dB — o limitador só encosta nos picos,
+/// sem bombear como no cenário antigo (+3 dB de ganho com
+/// preset de +2 dB).
 const Map<String, List<double>> kEqPresets = {
   'Padrão': [0, 0, 0, 0, 0],
   'Carro': [1.5, 0.5, -0.5, 0.5, 1],
-  'Celular': [-3, 0, 0.5, 1.5, 0],
-  'Fone de ouvido': [1.5, 0, -0.5, 0.5, 1.5],
-  'Graves fortes': [1.5, 1, -0.5, -0.5, -0.5],
-  'Voz clara': [-2.5, -1, 1, 1.5, -0.5],
-  'Heavy Metal': [1, -1, 1.5, 0, -1.5],
+  'Pop': [-1, 0.5, 1.5, 0, -1.5],
+  'Rock': [1.5, 0.5, -1.5, 0.5, 1.5],
+  'Jazz': [1.5, 0.5, -2, 0.5, 1.5],
+  'Clássica': [1.5, 0.5, -2, 1, 1],
 };
 
 /// Presets que existiram e foram removidos. Quem tinha um
@@ -211,12 +204,13 @@ const Map<String, List<double>> kEqPresets = {
 /// de virar Personalizado com a curva antiga.
 const Set<String> kEqRemovedPresets = {
   'Normal',
-  'Pop',
-  'Rock',
+  'Celular',
+  'Fone de ouvido',
+  'Graves fortes',
+  'Voz clara',
+  'Heavy Metal',
   'Hip Hop',
   'Funk',
   'Dance',
-  'Jazz',
-  'Clássica',
   'Folk',
 };
