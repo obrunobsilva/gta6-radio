@@ -6,7 +6,7 @@ import '../../../core/layout/responsive_layout.dart';
 import '../../../services/radio_controller.dart';
 import '../widgets/radio_chrome.dart';
 
-/// Layouts da tela principal. Mesmas peças e mesmo controller;
+/// Layouts da seção Rádio (o cabeçalho e o menu ficam na tela). Mesmas peças e mesmo controller;
 /// só mudam posição/tamanho. Girar não reinicia a rádio.
 /// Em todos, nome/música/artista ficam logo abaixo do cartão da
 /// estação, atrelados a ele — nunca colados no player.
@@ -84,7 +84,6 @@ class WideRadioLayout extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        RadioHeader(controller: controller),
         const Spacer(),
         _CarouselSlot(
           kind: RadioLayoutKind.wide,
@@ -126,7 +125,6 @@ class PortraitRadioLayout extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        RadioHeader(controller: controller, compact: true, portrait: true),
         const Spacer(),
         _CarouselSlot(
           kind: RadioLayoutKind.portraitPhone,
@@ -178,7 +176,6 @@ class LandscapePhoneRadioLayout extends StatelessWidget {
   Widget build(BuildContext context) {
     return Column(
       children: [
-        RadioHeader(controller: controller, compact: true),
         const Spacer(),
         _CarouselSlot(
           kind: RadioLayoutKind.landscapePhone,

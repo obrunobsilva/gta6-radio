@@ -29,7 +29,7 @@ class AppSettings {
 
   final List<double> eqGainsDb;
 
-  /// Última equalização feita à mão (preset Personalizada). Guardada
+  /// Última equalização feita à mão (preset Personalizado). Guardada
   /// à parte para sobreviver à troca para um preset pronto e voltar.
   final List<double> eqCustomGainsDb;
 
@@ -62,7 +62,7 @@ class AppSettings {
 }
 
 /// Nome do preset que guarda a última equalização feita à mão.
-const String kEqCustomPreset = 'Personalizada';
+const String kEqCustomPreset = 'Personalizado';
 
 /// Faixa dos controles, em dB. ±10 cobre o uso em carro sem
 /// distorcer; passos de 1 dB na tela.

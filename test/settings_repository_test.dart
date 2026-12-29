@@ -14,7 +14,7 @@ void main() {
     expect(settings.eqCustomGainsDb, [0, 0, 0, 0, 0]);
   });
 
-  test('Manual antigo vira Personalizada sem perder os ganhos', () async {
+  test('Manual antigo vira Personalizado sem perder os ganhos', () async {
     SharedPreferences.setMockInitialValues({
       'eq_preset': 'Manual',
       'eq_gains_db': ['4.0', '2.0', '0.0', '1.0', '3.0'],
@@ -23,6 +23,18 @@ void main() {
     expect(settings.eqPreset, kEqCustomPreset);
     expect(settings.eqGainsDb, [4, 2, 0, 1, 3]);
     expect(settings.eqCustomGainsDb, [4, 2, 0, 1, 3]);
+  });
+
+  test('Personalizada antiga vira Personalizado sem perder ganhos',
+      () async {
+    SharedPreferences.setMockInitialValues({
+      'eq_preset': 'Personalizada',
+      'eq_gains_db': ['1.0', '0.0', '2.0', '0.0', '1.0'],
+      'eq_custom_gains_db': ['1.0', '0.0', '2.0', '0.0', '1.0'],
+    });
+    final settings = await SettingsRepository().load();
+    expect(settings.eqPreset, kEqCustomPreset);
+    expect(settings.eqCustomGainsDb, [1, 0, 2, 0, 1]);
   });
 
   test('presets têm 5 bandas dentro da faixa dos controles', () {
@@ -37,7 +49,7 @@ void main() {
     expect(kEqPresets['Plano'], [0, 0, 0, 0, 0]);
   });
 
-  test('personalizada salva sobrevive à troca de preset', () async {
+  test('personalizado salvo sobrevive à troca de preset', () async {
     final repo = SettingsRepository();
     SharedPreferences.setMockInitialValues({});
     await repo.save(

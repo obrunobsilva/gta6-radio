@@ -23,17 +23,11 @@ class RadioHeader extends StatelessWidget {
 
   final bool compact;
 
-  /// Celular em pé: "VICE CITY, LEONIDA" vai no topo de tudo,
-  /// acima da logo, do aviso e da engrenagem.
+  /// Celular em pé: título e logo menores, aviso em duas linhas.
   final bool portrait;
 
-  static const _viceStyle = TextStyle(
-    color: Colors.white,
-    fontSize: 11,
-    fontWeight: FontWeight.w700,
-    letterSpacing: 1.4,
-    shadows: [Shadow(color: Colors.black54, blurRadius: 6)],
-  );
+  bool get _hasMusic => controller.visibleStations
+      .any((station) => controller.trackCountOf(station.id) > 0);
 
   @override
   Widget build(BuildContext context) {
@@ -51,89 +45,121 @@ class RadioHeader extends StatelessWidget {
         height: logoHeight,
       ),
     );
-    final right = Column(
-      crossAxisAlignment: CrossAxisAlignment.end,
+    // Título igual ao da referência, traduzido: "RÁDIO" grande e
+    // "O SOM DE LEONIDA" embaixo, na fonte condensada do app.
+    // Sem músicas carregadas o título some e fica só o aviso.
+    final titleStyle = TextStyle(
+      fontFamily: 'sans-serif-condensed',
+      fontSize: compact ? 32 : 48,
+      fontWeight: FontWeight.w700,
+      height: 0.95,
+      letterSpacing: 1.6,
+      color: Colors.white,
+      shadows: const [Shadow(color: Colors.black54, blurRadius: 6)],
+    );
+    final subtitleStyle = TextStyle(
+      fontFamily: 'sans-serif-condensed',
+      fontSize: compact ? 12 : 16,
+      fontWeight: FontWeight.w700,
+      letterSpacing: 2.2,
+      color: Colors.white,
+      shadows: const [Shadow(color: Colors.black54, blurRadius: 6)],
+    );
+    final showTitle = _hasMusic;
+    final left = Row(
+      mainAxisSize: MainAxisSize.min,
       children: [
-        if (!portrait) ...[
-          const Text('VICE CITY, LEONIDA', style: _viceStyle),
-          SizedBox(height: compact ? 4 : 8),
-        ],
-        Material(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(4),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(4),
-            onTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(
-                builder: (_) => SettingsScreen(controller: controller),
-              ),
-            ),
-            child: SizedBox(
-              width: gearSize,
-              height: gearSize,
-              child: Icon(
-                Icons.settings,
-                color: Colors.black87,
-                size: compact ? 24 : 32,
-              ),
-            ),
+        logo,
+        if (showTitle) ...[
+          SizedBox(width: compact ? 10 : 16),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text('RÁDIO', style: titleStyle),
+              Text('O SOM DE LEONIDA', style: subtitleStyle),
+            ],
           ),
-        ),
+        ],
       ],
     );
+    final gear = Material(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(4),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(4),
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => SettingsScreen(controller: controller),
+          ),
+        ),
+        child: SizedBox(
+          width: gearSize,
+          height: gearSize,
+          child: Icon(
+            Icons.settings,
+            color: Colors.black87,
+            size: compact ? 24 : 32,
+          ),
+        ),
+      ),
+    );
     // Aviso exatamente no centro da tela: reserva igual dos dois
-    // lados (a maior entre logo e coluna da direita), então ele
-    // não fica puxado pra logo nem sobrepõe logo/engrenagem.
-    final row = LayoutBuilder(
-      builder: (context, constraints) {
-        final leftWidth = logoHeight * 1280 / 972;
-        var rightWidth = gearSize;
-        if (!portrait) {
-          final viceWidth =
-              _textWidth(context, 'VICE CITY, LEONIDA', _viceStyle);
-          if (viceWidth > rightWidth) rightWidth = viceWidth;
-        }
-        final side = leftWidth > rightWidth ? leftWidth : rightWidth;
-        final reserve = side + (compact ? 8 : 16);
-        var messageMax = constraints.maxWidth - 2 * reserve;
-        if (messageMax < 0) messageMax = 0;
-        return Stack(
-          alignment: Alignment.center,
-          children: [
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [logo, const Spacer(), right],
+    // lados (a maior entre bloco da esquerda e engrenagem), então
+    // ele não fica puxado pra logo nem sobrepõe logo/engrenagem.
+    // Com o título visível em tela estreita não sobra centro:
+    // aí o aviso desce para uma linha própria, abaixo do topo.
+    final horizontalPadding = compact ? 16.0 : 24.0;
+    var leftWidth = logoHeight * 1280 / 972;
+    if (showTitle) {
+      final titleWidth = _textWidth(context, 'RÁDIO', titleStyle);
+      final subtitleWidth =
+          _textWidth(context, 'O SOM DE LEONIDA', subtitleStyle);
+      leftWidth += (compact ? 10 : 16) +
+          (titleWidth > subtitleWidth ? titleWidth : subtitleWidth);
+    }
+    final side = leftWidth > gearSize ? leftWidth : gearSize;
+    final reserve = side + (compact ? 8 : 16);
+    final available = MediaQuery.sizeOf(context).width -
+        2 * horizontalPadding -
+        2 * reserve;
+    final messageBelow =
+        controller.errorMessage != null && available < 140;
+    final row = Stack(
+      alignment: Alignment.center,
+      children: [
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [left, const Spacer(), gear],
+        ),
+        if (controller.errorMessage != null && !messageBelow)
+          ConstrainedBox(
+            constraints: BoxConstraints(
+              maxWidth: available < 0 ? 0 : available,
             ),
-            if (controller.errorMessage != null)
-              ConstrainedBox(
-                constraints: BoxConstraints(maxWidth: messageMax),
-                child: _HeaderMessage(
-                  controller: controller,
-                  stretch: stretchMessage,
-                ),
-              ),
-          ],
-        );
-      },
+            child: _HeaderMessage(
+              controller: controller,
+              stretch: stretchMessage,
+            ),
+          ),
+      ],
     );
     return Padding(
       padding: EdgeInsets.fromLTRB(
-        compact ? 16 : 24,
+        horizontalPadding,
         compact ? 6 : 12,
-        compact ? 16 : 24,
+        horizontalPadding,
         0,
       ),
-      child: portrait
+      child: messageBelow
           ? Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text(
-                  'VICE CITY, LEONIDA',
-                  textAlign: TextAlign.right,
-                  style: _viceStyle,
-                ),
-                const SizedBox(height: 4),
                 row,
+                const SizedBox(height: 8),
+                _HeaderMessage(
+                  controller: controller,
+                  stretch: stretchMessage,
+                ),
               ],
             )
           : row,

@@ -27,11 +27,12 @@ class SettingsRepository {
                 .toList();
     final gains = parseGains(prefs.getStringList(_kEqGains));
     // 'Manual' era o nome antigo do ajuste à mão; preset desconhecido
-    // com ganhos salvos também vira Personalizada, sem perder nada.
+    // com ganhos salvos também vira Personalizado, sem perder nada.
     final storedPreset = prefs.getString(_kEqPreset);
     final preset = switch (storedPreset) {
       null => 'Plano',
-      'Manual' => kEqCustomPreset,
+      // Nomes antigos do ajuste à mão migram sem perder ganhos.
+      'Manual' || 'Personalizada' => kEqCustomPreset,
       final p when kEqPresets.containsKey(p) || p == kEqCustomPreset => p,
       _ => kEqCustomPreset,
     };

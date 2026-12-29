@@ -5,9 +5,13 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../core/layout/responsive_layout.dart';
+import '../../domain/models/app_settings.dart';
 import '../../domain/models/station.dart';
 import '../../services/radio_controller.dart';
+import '../equalizer/equalizer_panels.dart';
 import 'layouts/radio_layouts.dart';
+import 'widgets/main_menu.dart';
+import 'widgets/radio_chrome.dart';
 import 'widgets/vice_background.dart';
 
 /// Tela principal. Layout adaptativo (ver `core/layout/`); girar o
@@ -23,6 +27,9 @@ class RadioScreen extends StatefulWidget {
 }
 
 class _RadioScreenState extends State<RadioScreen> {
+  /// Seção do menu principal: Rádio, Equalizador ou Personalizado.
+  MainSection _section = MainSection.radio;
+
   PageController? _pageController;
   RadioLayoutKind? _pageControllerLayout;
 
@@ -215,6 +222,44 @@ class _RadioScreenState extends State<RadioScreen> {
     });
   }
 
+  /// Trocar de seção não sintoniza nem dispara chiado. Entrar no
+  /// Personalizado aplica a última configuração feita à mão.
+  void _selectSection(MainSection section) {
+    if (section == _section) return;
+    setState(() => _section = section);
+    if (section == MainSection.custom &&
+        controller.settings.eqPreset != kEqCustomPreset) {
+      unawaited(
+        controller.updateSettings(
+          controller.settings.copyWith(
+            eqPreset: kEqCustomPreset,
+            eqGainsDb: List<double>.of(
+              controller.settings.eqCustomGainsDb,
+            ),
+          ),
+        ),
+      );
+    }
+  }
+
+  /// Equalizador/Personalizado com os controles de reprodução
+  /// embaixo: a música continua tocando e dá para pausar/pular
+  /// sem voltar para a seção Rádio.
+  Widget _withControls(Widget panel, {required bool compact}) {
+    return Column(
+      children: [
+        Expanded(child: panel),
+        PlaybackControls(
+          controller: controller,
+          playSize: compact ? 54 : 64,
+          skipSize: compact ? 44 : 52,
+          spacing: 24,
+        ),
+        SizedBox(height: compact ? 10 : 18),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     return PopScope(
@@ -251,7 +296,9 @@ class _RadioScreenState extends State<RadioScreen> {
         builder: (context, constraints) {
           final kind = radioLayoutForSize(constraints.biggest);
           final pageController = _controllerFor(kind, initialPage);
-          return switch (kind) {
+          final portrait = kind == RadioLayoutKind.portraitPhone;
+          final compact = kind != RadioLayoutKind.wide;
+          final radio = switch (kind) {
             RadioLayoutKind.wide => WideRadioLayout(
                 controller: controller,
                 pageController: pageController,
@@ -271,6 +318,47 @@ class _RadioScreenState extends State<RadioScreen> {
                 onStationTap: _onStationTap,
               ),
           };
+          final content = switch (_section) {
+            MainSection.radio => radio,
+            MainSection.equalizer => _withControls(
+                EqualizerPresetsPanel(controller: controller),
+                compact: compact,
+              ),
+            MainSection.custom => _withControls(
+                CustomEqualizerPanel(
+                  controller: controller,
+                  vertical: portrait,
+                ),
+                compact: compact,
+              ),
+          };
+          final menu = MainMenu(
+            section: _section,
+            onSelected: _selectSection,
+            vertical: !portrait,
+            compact: compact,
+          );
+          return Column(
+            children: [
+              RadioHeader(
+                controller: controller,
+                compact: compact,
+                portrait: portrait,
+              ),
+              if (portrait) menu,
+              Expanded(
+                child: portrait
+                    ? content
+                    : Row(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          menu,
+                          Expanded(child: content),
+                        ],
+                      ),
+              ),
+            ],
+          );
         },
       ),
     );
