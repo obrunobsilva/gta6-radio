@@ -108,13 +108,12 @@ class RadioHeader extends StatelessWidget {
     // ele não fica puxado pra logo nem sobrepõe logo/engrenagem.
     // Com o título visível em tela estreita não sobra centro:
     // aí o aviso desce para uma linha própria, abaixo do topo.
-    // Celular deitado: respiro maior das bordas (cantos
-    // arredondados deixavam a engrenagem colada na direita).
-    // O recorte da câmera empurra um lado pela SafeArea e o
-    // outro não, então o lado sem recorte ganha a diferença:
-    // logo e engrenagem ficam à mesma distância visual das
-    // bordas. Multimídia (não compacto) segue intocada.
-    final horizontalPadding = !compact ? 24.0 : portrait ? 16.0 : 28.0;
+    // Celular deitado: respiro lateral bem maior dos dois
+    // lados, pra engrenagem descolar visivelmente da borda e
+    // espelhar a logo. O recorte da câmera ainda empurra um
+    // lado pela SafeArea, então o lado sem recorte ganha a
+    // diferença. Multimídia (não compacto) segue intocada.
+    final horizontalPadding = !compact ? 24.0 : portrait ? 16.0 : 48.0;
     final viewPadding = MediaQuery.viewPaddingOf(context);
     final cutoutDiff = compact && !portrait
         ? viewPadding.left - viewPadding.right
