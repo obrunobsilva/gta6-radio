@@ -148,7 +148,9 @@ class RadioController extends ChangeNotifier {
     // Chiado inicializa em paralelo: efeito de áudio lento ou
     // travado na abertura (EQ/ganho) não pode atrasar nem
     // impedir o chiado de ficar pronto.
-    final noiseInit = _noise.init();
+    final noiseInit = _noise.init(
+      volumeGainEnabled: settings.volumeGainEnabled,
+    );
     await equalizer.init(
       settings.eqGainsDb,
       volumeGainEnabled: settings.volumeGainEnabled,
@@ -887,6 +889,10 @@ class RadioController extends ChangeNotifier {
     if (eqChanged) await equalizer.applyGains(settings.eqGainsDb);
     if (gainChanged) {
       await equalizer.applyVolumeGain(settings.volumeGainEnabled);
+      // O chiado acompanha o mesmo switch, no player dele.
+      await _noise.setVolumeGainEnabled(
+        settings.volumeGainEnabled,
+      );
     }
     notifyListeners();
     if (rescanLibrary || sourceChanged) {

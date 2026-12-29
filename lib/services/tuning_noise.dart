@@ -6,6 +6,7 @@ import 'package:just_audio/just_audio.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import '../domain/models/app_settings.dart';
 import 'tuning_noise_data.dart';
 
 /// Chiado de sintonia contínuo (10 s, em base64). Player próprio
@@ -21,14 +22,31 @@ import 'tuning_noise_data.dart';
 /// just_audio), o player do chiado se pausava sozinho nesse
 /// evento e o chiado simplesmente não soava, mesmo tocando.
 class TuningNoise {
-  final AudioPlayer _player = AudioPlayer(
-    handleAudioSessionActivation: false,
-    handleInterruptions: false,
-  );
+  TuningNoise() {
+    _player = AudioPlayer(
+      handleAudioSessionActivation: false,
+      handleInterruptions: false,
+      // Player próprio fica fora da cadeia de efeitos da
+      // música: sem este LoudnessEnhancer, o ganho de volume
+      // (+6 dB) levantava só a música e o chiado sumia atrás
+      // dela. O reforço dele é um pouco menor para não ficar
+      // estridente (ver kTuningNoiseVolumeGainDb).
+      audioPipeline: AudioPipeline(
+        androidAudioEffects: [_loudnessEnhancer],
+      ),
+    );
+  }
+
+  final AndroidLoudnessEnhancer _loudnessEnhancer =
+      AndroidLoudnessEnhancer();
+  late final AudioPlayer _player;
   String? _path;
   bool _looping = false;
   int _session = 0;
   Future<void>? _initializing;
+  bool _volumeGainEnabled = true;
+  bool? _appliedVolumeGain;
+  int _gainGeneration = 0;
 
   bool get available => _path != null;
   bool get looping => _looping;
@@ -36,11 +54,50 @@ class TuningNoise {
   /// Idempotente e repetível: se falhar na abertura (arquivo
   /// temporário, player ocupado), o próximo arrasto tenta de
   /// novo em vez de o chiado ficar morto até reabrir o app.
-  Future<void> init() {
-    if (_path != null) return Future<void>.value();
-    return _initializing ??= _init().whenComplete(() {
+  Future<void> init({bool? volumeGainEnabled}) async {
+    if (volumeGainEnabled != null) {
+      _volumeGainEnabled = volumeGainEnabled;
+    }
+    if (_path != null) {
+      await _applyVolumeGain();
+      return;
+    }
+    await (_initializing ??= _init().whenComplete(() {
       _initializing = null;
-    });
+    }));
+  }
+
+  /// Acompanha o switch "Ganho de volume" das Configurações:
+  /// ligado reforça o chiado junto com a música, desligado
+  /// volta ao nível padrão dele.
+  Future<void> setVolumeGainEnabled(bool enabled) async {
+    _volumeGainEnabled = enabled;
+    await _applyVolumeGain();
+  }
+
+  Future<void> _applyVolumeGain() async {
+    final enabled = _volumeGainEnabled;
+    if (_appliedVolumeGain == enabled) return;
+    final generation = ++_gainGeneration;
+    try {
+      await _loudnessEnhancer
+          .setTargetGain(
+            enabled ? kTuningNoiseVolumeGainDb : 0,
+          )
+          .timeout(const Duration(seconds: 1));
+      // Switch mexeu de novo no meio: a aplicação antiga não
+      // pode desfazer o ajuste mais novo.
+      if (generation != _gainGeneration) return;
+      await _loudnessEnhancer
+          .setEnabled(enabled)
+          .timeout(const Duration(seconds: 1));
+      if (generation == _gainGeneration) {
+        _appliedVolumeGain = enabled;
+      }
+    } catch (_) {
+      // Sem suporte/efeito ainda não pegou: o próximo
+      // startLoop tenta de novo, sem atrasar o chiado.
+    }
   }
 
   Future<void> _init() async {
@@ -55,6 +112,7 @@ class TuningNoise {
       await _player.setFilePath(file.path);
       await _player.setLoopMode(LoopMode.one);
       _path = file.path;
+      await _applyVolumeGain();
     } catch (_) {
       // Chiado é enfeite: sem ele a rádio troca do mesmo jeito.
       _path = null;
@@ -93,6 +151,9 @@ class TuningNoise {
       _looping = false;
       return;
     }
+    // Ganho ainda não aplicado (efeito lento na abertura):
+    // tenta junto, sem segurar o início do chiado.
+    unawaited(_applyVolumeGain());
     unawaited(_player.setVolume(1));
     // Não aguardar play(): o Future só completa ao pausar/terminar.
     unawaited(_player.play());

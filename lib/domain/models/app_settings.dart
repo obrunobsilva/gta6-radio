@@ -77,6 +77,14 @@ class AppSettings {
 /// clipar: +6 dB é o máximo sem chiar/distorcer.
 const double kVolumeGainDb = 6;
 
+/// Ganho do chiado quando o switch está ligado. O chiado toca
+/// num player próprio, fora da cadeia de efeitos da música:
+/// sem reforço próprio, os +6 dB da música deixavam ele para
+/// trás e ele sumia na troca. Um pouco abaixo do teto da
+/// música para acompanhar sem ficar estridente, porque o
+/// chiado é ruído contínuo com energia nos agudos.
+const double kTuningNoiseVolumeGainDb = 4.5;
+
 /// Nome do preset que guarda a última equalização feita à mão.
 const String kEqCustomPreset = 'Personalizado';
 

@@ -16,6 +16,14 @@ void main() {
     expect(settings.volumeGainEnabled, isTrue);
   });
 
+  test('chiado acompanha o ganho sem passar do teto da música', () {
+    // Player próprio, fora da cadeia da música: precisa de
+    // reforço próprio, um pouco abaixo dos +6 dB dela para
+    // não ficar estridente.
+    expect(kTuningNoiseVolumeGainDb, greaterThan(0));
+    expect(kTuningNoiseVolumeGainDb, lessThan(kVolumeGainDb));
+  });
+
   test('ganho de volume desligado persiste', () async {
     final repo = SettingsRepository();
     SharedPreferences.setMockInitialValues({});
