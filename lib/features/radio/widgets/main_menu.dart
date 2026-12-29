@@ -132,7 +132,7 @@ class _MainMenuState extends State<MainMenu> {
         color: Colors.white,
         borderRadius: BorderRadius.circular(2),
         boxShadow: const [
-          Shadow(color: Colors.black87, blurRadius: 6),
+          BoxShadow(color: Colors.black87, blurRadius: 6),
         ],
       ),
     );
