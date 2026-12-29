@@ -197,7 +197,7 @@ void main() {
     // Personalizado extremo também entra compensado: nem
     // tudo no talo, nem V fundo, saltam além do teto ao
     // entrar/sair dele para qualquer preset.
-    final customs = [
+    final customs = <List<double>>[
       [10.0, 10, 10, 10, 10],
       [1.5, 1.5, 1.5, 1.5, 1.5],
       // Grave no talo a partir do Carro e médio no talo:
