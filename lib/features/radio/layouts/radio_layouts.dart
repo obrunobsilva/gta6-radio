@@ -18,8 +18,9 @@ typedef _LayoutArgs = ({
   ValueChanged<int> onPageChanged,
   ValueChanged<int> onStationTap,
 
-  /// X (px da esquerda da tela) antes do qual os cartões somem:
-  /// um pouco antes do tracinho do menu. null = sem fade
+  /// X (px da esquerda da tela) antes do qual os cartões já
+  /// sumiram por completo: logo depois do menu/tracinho, pra
+  /// nenhum cartão passar por trás dele. null = sem fade
   /// (celular em pé, menu no topo).
   double? fadeBeforeX,
 });
@@ -64,13 +65,14 @@ class _CarouselSlot extends StatelessWidget {
           Widget carousel = _carousel(args);
           final fadeBeforeX = args.fadeBeforeX;
           if (fadeBeforeX != null && constraints.maxWidth > 0) {
-            // Fileira centrada na tela, por baixo do menu: os
-            // cartões da esquerda somem um pouco antes de chegar
-            // no tracinho do menu, como na referência.
-            final end = (fadeBeforeX / constraints.maxWidth)
+            // Fileira centrada na tela: à esquerda de fadeBeforeX
+            // o cartão já sumiu por completo (nada passa por trás
+            // do menu/tracinho); o fade acontece nos 90px à
+            // direita dele, entrando na tela.
+            final start = (fadeBeforeX / constraints.maxWidth)
                 .clamp(0.0, 1.0);
-            final start = ((fadeBeforeX - 90) / constraints.maxWidth)
-                .clamp(0.0, end);
+            final end = ((fadeBeforeX + 90) / constraints.maxWidth)
+                .clamp(start, 1.0);
             carousel = ShaderMask(
               blendMode: BlendMode.dstIn,
               shaderCallback: (bounds) => LinearGradient(

@@ -298,9 +298,9 @@ class _RadioScreenState extends State<RadioScreen> {
           final compact = kind != RadioLayoutKind.wide;
           // Menu por cima, na esquerda: fileira e player centrados
           // na tela (não no espaço que sobra), e os cartões somem
-          // um pouco antes do tracinho do menu.
+          // por completo antes de chegar no menu/tracinho.
           final menuWidth = mainMenuWidth(compact: compact);
-          final fadeBeforeX = portrait ? null : menuWidth - 22;
+          final fadeBeforeX = portrait ? null : menuWidth + 6;
           final radio = switch (kind) {
             RadioLayoutKind.wide => WideRadioLayout(
                 controller: controller,

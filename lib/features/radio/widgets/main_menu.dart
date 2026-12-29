@@ -14,8 +14,9 @@ extension MainSectionLabel on MainSection {
 }
 
 /// Largura da coluna do menu (horizontal/multimídia), já contando
-/// o tracinho do selecionado na borda direita. A fileira de
-/// estações usa isso para sumir um pouco antes do tracinho.
+/// o tracinho do selecionado quase colado nas palavras maiores.
+/// A fileira de estações usa isso para sumir por completo antes
+/// de chegar no menu.
 double mainMenuWidth({required bool compact}) => compact ? 196 : 220;
 
 /// Menu de três itens igual ao da referência, em slide como a
@@ -125,6 +126,33 @@ class _MainMenuState extends State<MainMenu> {
     );
   }
 
+  /// X do tracinho na coluna: quase colado nas palavras, com a
+  /// largura das maiores (EQUALIZADOR/PERSONALIZADO) de referência
+  /// — nem longe delas, nem cortando. Conta o encolhimento do
+  /// FittedBox quando a palavra não cabe na coluna.
+  double get _tickLeft {
+    final baseSize = widget.compact ? 17.5 : 20.5;
+    final painter = TextPainter(
+      text: TextSpan(
+        text: MainSection.custom.label,
+        style: TextStyle(
+          fontFamily: 'sans-serif-condensed',
+          fontSize: baseSize * 1.22,
+          fontWeight: FontWeight.w700,
+          letterSpacing: 1.2,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    final leftMargin = widget.compact ? 12.0 : 20.0;
+    // Largura útil da palavra: coluna menos margens e o padding
+    // horizontal do item (10 de cada lado).
+    final available =
+        mainMenuWidth(compact: widget.compact) - leftMargin - 16 - 20;
+    final wordWidth = painter.width.clamp(0.0, available);
+    return leftMargin + 10 + wordWidth + 6;
+  }
+
   /// Tracinho branco do selecionado, igual ao da referência.
   Widget _tick() {
     return Container(
@@ -171,9 +199,10 @@ class _MainMenuState extends State<MainMenu> {
                     ),
                   ),
                 ),
-              // Tracinho fixo no centro, ao lado do selecionado.
+              // Tracinho fixo no centro, quase colado nas palavras
+              // maiores do menu.
               Positioned(
-                right: 6,
+                left: _tickLeft,
                 top: slot * 1.5 - 15,
                 child: _tick(),
               ),
