@@ -845,11 +845,21 @@ class RadioController extends ChangeNotifier {
         if (position > Duration.zero) await player.seek(position);
       }
       if (stale()) return;
-      // Play só com buffer depois do seek (o chiado cobre a
-      // espera): buffer enchendo com a música já tocando era
-      // pipocadinha nos primeiros segundos, depois resolvia.
-      await _waitBuffered(position, duration: duration, stale: stale);
-      if (stale()) return;
+      // Primeira faixa (abertura) NÃO espera buffer: esperar
+      // com a fonte preparada e pausada antes de aplicar os
+      // efeitos deixava a primeira música zumbindo/falhando
+      // sem parar, até trocar de estação. Na abertura volta
+      // o caminho anterior, que não zumbia; a espera de
+      // buffer vale nas trocas de estação, com o chiado
+      // cobrindo a espera.
+      final firstPlay = !_effectsApplied;
+      if (!firstPlay) {
+        // Play só com buffer depois do seek (o chiado cobre a
+        // espera): buffer enchendo com a música já tocando era
+        // pipocadinha nos primeiros segundos, depois resolvia.
+        await _waitBuffered(position, duration: duration, stale: stale);
+        if (stale()) return;
+      }
       _consecutivePlayErrors = 0;
       currentTrack = track;
       if (_history.isEmpty || _history.last != track) {
@@ -867,7 +877,6 @@ class RadioController extends ChangeNotifier {
       // Primeira faixa: efeitos aplicam agora, com a fonte já
       // preparada (sessão de áudio ativa, parâmetros existem)
       // e antes do play — nada de retry no meio da música.
-      final firstPlay = !_effectsApplied;
       if (firstPlay) {
         _effectsApplied = true;
         try {
@@ -889,10 +898,20 @@ class RadioController extends ChangeNotifier {
       // Entrada sempre com fade curto: play seco logo depois de
       // trocar a fonte/seek/efeitos reengatarem estalava no
       // começo da faixa; o fade mascara sem atrasar a entrada.
-      await _entryPlay();
+      // Abertura com o fade de 300 ms de antes: o de 160 ms
+      // junto da espera de buffer foi o que entrou quando a
+      // primeira faixa passou a zumbir sem parar.
+      await _entryPlay(milliseconds: firstPlay ? 300 : 160);
       if (noiseOn) unawaited(_noise.resolve());
       notifyListeners();
-      _scheduleQueueNext();
+      // Na abertura a próxima enfileira já, como antes: o
+      // atraso de 2 s é só pras trocas de estação, onde o
+      // queue.add no começo da faixa pipocava.
+      _scheduleQueueNext(
+        delay: firstPlay
+            ? Duration.zero
+            : const Duration(seconds: 2),
+      );
     } catch (e) {
       if (stale()) return;
       if (noiseOn) unawaited(_noise.stop());
@@ -975,12 +994,12 @@ class RadioController extends ChangeNotifier {
   /// meio da música e os efeitos reengatarem gerava estalinhos
   /// no começo da faixa (mais audíveis em estação quieta, tipo
   /// Stockyard FM); o fade mascara o engate sem buraco.
-  Future<void> _entryPlay() async {
+  Future<void> _entryPlay({int milliseconds = 160}) async {
     final generation = ++_fadeGeneration;
     await player.setVolume(0);
     if (generation != _fadeGeneration) return;
     unawaited(player.play());
-    unawaited(_rampVolume(generation, milliseconds: 160));
+    unawaited(_rampVolume(generation, milliseconds: milliseconds));
   }
 
   /// Sobe o volume até o cheio em degraus finos: degrau grosso
@@ -1044,9 +1063,11 @@ class RadioController extends ChangeNotifier {
   /// faixa competia com o buffer dela e pipocava. A próxima só
   /// é necessária no fim da música; pular antes disso carrega
   /// direto pelo _advance, sem depender da fila.
-  void _scheduleQueueNext() {
+  void _scheduleQueueNext({
+    Duration delay = const Duration(seconds: 2),
+  }) {
     _queueNextTimer?.cancel();
-    _queueNextTimer = Timer(const Duration(seconds: 2), () {
+    _queueNextTimer = Timer(delay, () {
       unawaited(_queueNextTrack());
     });
   }
