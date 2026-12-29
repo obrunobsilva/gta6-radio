@@ -22,9 +22,11 @@ void main() {
     // não ficar estridente.
     expect(kTuningNoiseVolumeGainDb, greaterThan(0));
     expect(kTuningNoiseVolumeGainDb, lessThan(kVolumeGainDb));
-    // Teto da música: acima de +3 dB o LoudnessEnhancer
-    // comprime o tempo todo e a música ganha falhinhas.
-    expect(kVolumeGainDb, lessThanOrEqualTo(3));
+    // Teto da música: +6 dB bombeava no emulador e +3 dB
+    // ainda ficou ruim no celular real em música densa;
+    // acima de +1,5 dB o LoudnessEnhancer vive no
+    // limitador e comprime o corpo da música.
+    expect(kVolumeGainDb, lessThanOrEqualTo(1.5));
   });
 
   test('ganho de volume desligado persiste', () async {

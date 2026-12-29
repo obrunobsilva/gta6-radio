@@ -1,7 +1,7 @@
 name: gta6_radio
 description: "GTA 6 Rádio para multimídia Android e celular — músicas locais, offline, comportamento de rádio de verdade."
 publish_to: "none"
-version: 1.1.0+7
+version: 1.1.1+8
 
 environment:
   # Color.withValues (tema/widgets) exige Flutter 3.27+ / Dart 3.6+.

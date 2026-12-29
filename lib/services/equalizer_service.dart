@@ -186,35 +186,23 @@ class EqualizerService {
           .toDouble();
     }
 
-    // Reforços antes dos cortes: aplicar banda a banda na
-    // ordem natural fazia o volume mergulhar no meio da
-    // troca de preset, quando os cortes entravam antes dos
-    // reforços que compensam.
-    final order = List<int>.generate(bands.length, (i) => i)
-      ..sort((a, b) {
-        final applied = _appliedGainsDb;
-        double delta(int i) {
-          if (applied == null || applied.length != gainsDb.length) {
-            return targetGain(i);
-          }
-          final slot = bands.length == 1
-              ? 0
-              : (i * (gainsDb.length - 1) / (bands.length - 1))
-                  .round();
-          return targetGain(i) - applied[slot];
-        }
-
-        return delta(b).compareTo(delta(a));
-      });
-    for (final i in order) {
-      // Ajuste mais novo chegou no meio: abandona este, o
-      // enfileirado aplica o valor final inteiro.
-      if (generation != _applyGeneration) return true;
-      try {
-        await bands[i].setGain(targetGain(i));
-      } catch (_) {
-        return false;
-      }
+    // Todas as bandas de uma vez, sem esperar uma a uma.
+    // Aplicar em sequência (reforços antes dos cortes)
+    // criava uma curva intermediária só de reforços no meio
+    // da troca de preset: esse excesso momentâneo empurrava
+    // o som para o limitador/headroom do aparelho, que
+    // segurava o corpo da música e fazia o volume bombear
+    // ao trocar de preset no celular. Disparando juntas, o
+    // estado intermediário praticamente não existe e o que
+    // entra é a curva final inteira.
+    if (generation != _applyGeneration) return true;
+    try {
+      await Future.wait([
+        for (var i = 0; i < bands.length; i++)
+          bands[i].setGain(targetGain(i)),
+      ]);
+    } catch (_) {
+      return false;
     }
     if (generation == _applyGeneration) {
       _appliedGainsDb = List<double>.of(gainsDb);

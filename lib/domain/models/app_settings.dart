@@ -76,9 +76,13 @@ class AppSettings {
 /// passaria do teto. Com +6 dB, as músicas normalizadas
 /// (-14 LUFS, pico em -1,5 dB) viviam encostadas no
 /// limitador e a compressão bombeava com o grave, virando
-/// falhinha audível no meio da música. Com +3 dB só os
-/// picos encostam: reforço claro sem bombear.
-const double kVolumeGainDb = 3;
+/// falhinha audível no meio da música. No celular real,
+/// +3 dB ainda ficou ruim em música densa (metal): ligado
+/// piorava, desligado melhorava na hora, e a medição da
+/// gravação mostrou o pico travado no mesmo teto com o
+/// corpo da música comprimido. +1,5 dB mantém um reforço
+/// claro para a multimídia/soundbar sem viver no limitador.
+const double kVolumeGainDb = 1.5;
 
 /// Ganho do chiado quando o switch está ligado. O chiado toca
 /// num player próprio, fora da cadeia de efeitos da música:
@@ -86,7 +90,7 @@ const double kVolumeGainDb = 3;
 /// trás e ele sumia na troca. Um pouco abaixo do teto da
 /// música para acompanhar sem ficar estridente, porque o
 /// chiado é ruído contínuo com energia nos agudos.
-const double kTuningNoiseVolumeGainDb = 2;
+const double kTuningNoiseVolumeGainDb = 1;
 
 /// Nome do preset que guarda a última equalização feita à mão.
 const String kEqCustomPreset = 'Personalizado';
