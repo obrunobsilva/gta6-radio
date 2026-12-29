@@ -107,6 +107,7 @@ class RadioController extends ChangeNotifier {
   /// transição no fim da faixa é imediata, sem o delay de
   /// carregar a próxima só depois que a atual termina — como
   /// numa rádio de verdade.
+  Timer? _queueNextTimer;
   ConcatenatingAudioSource? _queue;
   final List<TrackRef> _queueTracks = [];
   TrackRef? _queuedNext;
@@ -380,12 +381,17 @@ class RadioController extends ChangeNotifier {
       );
       onDuration(duration);
       if (stale()) return false;
+      var position = startAt ?? Duration.zero;
       if (startAt == null) {
         // Ponto aleatório precisa da duração: seek ainda no
         // arrasto, não no assento.
-        final start = randomTunePoint(duration ?? Duration.zero);
-        if (start > Duration.zero) await player.seek(start);
+        position = randomTunePoint(duration ?? Duration.zero);
+        if (position > Duration.zero) await player.seek(position);
       }
+      // Pronta de verdade só com buffer depois do seek: dar
+      // play() com o buffer ainda enchendo gerava pipocadinhas
+      // nos primeiros segundos, até o buffer estabilizar.
+      await _waitBuffered(position, duration: duration, stale: stale);
       return !stale();
     } catch (_) {
       // Pré-carga falhou: o assento cai para o carregamento normal.
@@ -456,10 +462,10 @@ class RadioController extends ChangeNotifier {
       // Origem pré-carregada ao cruzar de volta: só play().
       if (await preload.ready) {
         _preload = null;
-        if (wasPlaying) unawaited(player.play());
+        if (wasPlaying) await _entryPlay();
         unawaited(_noise.resolve());
         notifyListeners();
-        unawaited(_queueNextTrack());
+        _scheduleQueueNext();
         return;
       }
     } else if (preload != null) {
@@ -479,8 +485,15 @@ class RadioController extends ChangeNotifier {
         await _advance(fromStart: false, withNoise: true);
         return;
       }
-      if (advanced > originPosition) await player.seek(advanced);
-      unawaited(player.play());
+      if (advanced > originPosition) {
+        await player.seek(advanced);
+        await _waitBuffered(
+          advanced,
+          duration: originDuration,
+          stale: () => _dragTuning,
+        );
+      }
+      await _entryPlay();
     }
     // Chiado resolve junto com a música que (re)entra, sem buraco.
     unawaited(_noise.resolve());
@@ -554,10 +567,10 @@ class RadioController extends ChangeNotifier {
           duration: preload.duration,
         );
         errorMessage = null;
-        unawaited(player.play());
+        await _entryPlay();
         if (withNoise) unawaited(_noise.resolve());
         notifyListeners();
-        unawaited(_queueNextTrack());
+        _scheduleQueueNext();
         return;
       }
       _preload = null;
@@ -599,6 +612,9 @@ class RadioController extends ChangeNotifier {
       _cancelFade();
       await player.seekToNext();
       unawaited(player.play());
+      // Fade interrompido não pode deixar o volume preso
+      // abaixo do cheio nem pular de uma vez (clique).
+      if (player.volume < 0.99) _rampVolumeToFull();
       return;
     }
     await _advance(fromStart: true);
@@ -710,7 +726,7 @@ class RadioController extends ChangeNotifier {
       }
       if (_queueTracks.isNotEmpty) _queueTracks.removeAt(0);
     }
-    unawaited(_queueNextTrack());
+    _scheduleQueueNext();
   }
 
   /// Erro do player fora de carregamento direto: normalmente a
@@ -793,6 +809,12 @@ class RadioController extends ChangeNotifier {
     if (noiseOn && !_noise.looping) {
       unawaited(_noise.startLoop());
       await player.pause();
+    } else if (!noiseOn && player.playing) {
+      // Trocar a fonte e dar seek com a música antiga ainda
+      // audível estalava no começo da nova: abaixa rápido,
+      // troca em silêncio e a entrada sobe com fade curto.
+      await _fadeVolumeToZero();
+      if (stale()) return;
     }
     _loadingTrack = true;
     _loadingGeneration = generation;
@@ -817,10 +839,16 @@ class RadioController extends ChangeNotifier {
         initialPosition: startAt,
       );
       if (stale()) return;
+      var position = startAt ?? Duration.zero;
       if (startAt == null) {
-        final start = randomTunePoint(duration ?? Duration.zero);
-        if (start > Duration.zero) await player.seek(start);
+        position = randomTunePoint(duration ?? Duration.zero);
+        if (position > Duration.zero) await player.seek(position);
       }
+      if (stale()) return;
+      // Play só com buffer depois do seek (o chiado cobre a
+      // espera): buffer enchendo com a música já tocando era
+      // pipocadinha nos primeiros segundos, depois resolvia.
+      await _waitBuffered(position, duration: duration, stale: stale);
       if (stale()) return;
       _consecutivePlayErrors = 0;
       currentTrack = track;
@@ -858,16 +886,13 @@ class RadioController extends ChangeNotifier {
       // Não aguardar play(): no just_audio o Future só completa ao
       // pausar/terminar; aguardar travaria troca de estação e próxima.
       // O chiado resolve junto, por cima do começo da música.
-      // Na abertura, fade curto mascara o engate dos efeitos.
-      if (firstPlay && !noiseOn) {
-        _playWithFadeIn();
-      } else {
-        _cancelFade();
-        unawaited(player.play());
-      }
+      // Entrada sempre com fade curto: play seco logo depois de
+      // trocar a fonte/seek/efeitos reengatarem estalava no
+      // começo da faixa; o fade mascara sem atrasar a entrada.
+      await _entryPlay();
       if (noiseOn) unawaited(_noise.resolve());
       notifyListeners();
-      unawaited(_queueNextTrack());
+      _scheduleQueueNext();
     } catch (e) {
       if (stale()) return;
       if (noiseOn) unawaited(_noise.stop());
@@ -922,9 +947,11 @@ class RadioController extends ChangeNotifier {
   /// clique; volume restaurado com a música já pausada.
   Future<void> pauseWithFade() async {
     final generation = ++_fadeGeneration;
-    for (var step = 9; step >= 0; step--) {
-      await player.setVolume(step / 10);
-      await Future<void>.delayed(const Duration(milliseconds: 12));
+    final from = player.volume;
+    const steps = 12;
+    for (var step = steps - 1; step >= 0; step--) {
+      await player.setVolume(from * step / steps);
+      await Future<void>.delayed(const Duration(milliseconds: 10));
       if (generation != _fadeGeneration) return;
     }
     await player.pause();
@@ -938,21 +965,101 @@ class RadioController extends ChangeNotifier {
       await player.setVolume(0);
       if (generation != _fadeGeneration) return;
       unawaited(player.play());
-      for (var step = 1; step <= 10; step++) {
-        await Future<void>.delayed(
-          const Duration(milliseconds: 30),
-        );
-        if (generation != _fadeGeneration) return;
-        await player.setVolume(step / 10);
-      }
+      await _rampVolume(generation, milliseconds: 300);
     }());
   }
 
-  /// Qualquer play direto (sintonia, próxima, arrasto) cancela
-  /// fade em curso e garante volume cheio.
+  /// Entrada de faixa na sintonia/troca: volume zero antes do
+  /// play e subida curta (~160 ms) junto com a resolução do
+  /// chiado. Play seco depois de trocar a fonte, dar seek no
+  /// meio da música e os efeitos reengatarem gerava estalinhos
+  /// no começo da faixa (mais audíveis em estação quieta, tipo
+  /// Stockyard FM); o fade mascara o engate sem buraco.
+  Future<void> _entryPlay() async {
+    final generation = ++_fadeGeneration;
+    await player.setVolume(0);
+    if (generation != _fadeGeneration) return;
+    unawaited(player.play());
+    unawaited(_rampVolume(generation, milliseconds: 160));
+  }
+
+  /// Sobe o volume até o cheio em degraus finos: degrau grosso
+  /// (0,1 a cada 30 ms) vira zipper audível em música quieta.
+  Future<void> _rampVolume(
+    int generation, {
+    required int milliseconds,
+  }) async {
+    const stepMs = 10;
+    final steps = milliseconds ~/ stepMs;
+    final from = player.volume;
+    for (var step = 1; step <= steps; step++) {
+      await Future<void>.delayed(const Duration(milliseconds: stepMs));
+      if (generation != _fadeGeneration) return;
+      await player.setVolume(from + (1 - from) * step / steps);
+    }
+  }
+
+  void _rampVolumeToFull() {
+    final generation = ++_fadeGeneration;
+    unawaited(_rampVolume(generation, milliseconds: 160));
+  }
+
+  /// Abaixa até zero em ~50 ms, antes de trocar a fonte com a
+  /// música antiga ainda tocando (sintonia sem chiado).
+  Future<void> _fadeVolumeToZero() async {
+    final generation = ++_fadeGeneration;
+    final from = player.volume;
+    const steps = 5;
+    for (var step = 1; step <= steps; step++) {
+      if (generation != _fadeGeneration) return;
+      await player.setVolume(from * (1 - step / steps));
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+  }
+
+  /// Espera o buffer passar do ponto de entrada (teto de
+  /// 700 ms: arquivo local enche na hora; o chiado cobre).
+  Future<void> _waitBuffered(
+    Duration position, {
+    Duration? duration,
+    required bool Function() stale,
+  }) async {
+    var target = position + const Duration(seconds: 1);
+    if (duration != null && target > duration) target = duration;
+    final deadline = DateTime.now().add(
+      const Duration(milliseconds: 700),
+    );
+    while (!stale() && DateTime.now().isBefore(deadline)) {
+      if (player.bufferedPosition >= target) return;
+      if (player.processingState == ProcessingState.ready &&
+          player.bufferedPosition > position) {
+        return;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 40));
+    }
+  }
+
+  /// Enfileirar a próxima só ~2 s depois da entrada: mexer na
+  /// fila (queue.add) e preparar outra fonte bem no começo da
+  /// faixa competia com o buffer dela e pipocava. A próxima só
+  /// é necessária no fim da música; pular antes disso carrega
+  /// direto pelo _advance, sem depender da fila.
+  void _scheduleQueueNext() {
+    _queueNextTimer?.cancel();
+    _queueNextTimer = Timer(const Duration(seconds: 2), () {
+      unawaited(_queueNextTrack());
+    });
+  }
+
+  /// Cancela fade em curso sem pular o volume de uma vez com a
+  /// música tocando (o salto em si era um clique). Pausado,
+  /// restaura o cheio; tocando, quem sobe é o fade de entrada
+  /// ou o ramp de quem chamou.
   void _cancelFade() {
     _fadeGeneration++;
-    unawaited(player.setVolume(1));
+    if (!player.playing && player.volume < 0.99) {
+      unawaited(player.setVolume(1));
+    }
   }
 
   /// Aplica configurações. [persist] false (slider em movimento)
@@ -1007,6 +1114,7 @@ class RadioController extends ChangeNotifier {
 
   @override
   void dispose() {
+    _queueNextTimer?.cancel();
     unawaited(_noise.dispose());
     _stateSub?.cancel();
     _playingSub?.cancel();

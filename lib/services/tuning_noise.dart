@@ -154,25 +154,39 @@ class TuningNoise {
     // Ganho ainda não aplicado (efeito lento na abertura):
     // tenta junto, sem segurar o início do chiado.
     unawaited(_applyVolumeGain());
-    unawaited(_player.setVolume(1));
     // Não aguardar play(): o Future só completa ao pausar/terminar.
     unawaited(_player.play());
+    // Resolução interrompida pode ter deixado o volume no meio:
+    // subir em rampa curta, salto direto pra 1 era clique.
+    if (_player.volume < 0.99) unawaited(_rampToFull(session));
   }
 
-  /// Resolução do chiado: fade de ~45 ms até sumir. Quem chama
-  /// dispara a música junto, então ela entra por cima do rabo do
-  /// chiado, sem buraco de silêncio nem espera de ciclo.
+  Future<void> _rampToFull(int session) async {
+    final from = _player.volume;
+    const steps = 6;
+    for (var i = 1; i <= steps; i++) {
+      if (session != _session || !_looping) return;
+      await _player.setVolume(from + (1 - from) * i / steps);
+      await Future<void>.delayed(const Duration(milliseconds: 10));
+    }
+  }
+
+  /// Resolução do chiado: fade de ~60 ms até sumir, em degraus
+  /// finos (degrau grosso virava zipper por cima do começo da
+  /// música). Quem chama dispara a música junto, então ela
+  /// entra por cima do rabo do chiado, sem buraco nem espera.
   Future<void> resolve() async {
     if (!_looping) return;
     _looping = false;
     final session = ++_session;
     try {
-      const steps = 9;
+      final from = _player.volume;
+      const steps = 15;
       for (var i = 1; i <= steps; i++) {
         // Um arrasto novo nesse meio-tempo assume o chiado: não matar.
         if (session != _session || _looping) return;
-        await _player.setVolume(1 - i / steps);
-        await Future<void>.delayed(const Duration(milliseconds: 5));
+        await _player.setVolume(from * (1 - i / steps));
+        await Future<void>.delayed(const Duration(milliseconds: 4));
       }
       if (session != _session || _looping) return;
       await _player.pause();
