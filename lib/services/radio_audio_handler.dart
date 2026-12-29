@@ -15,6 +15,11 @@ class RadioAudioHandler extends BaseAudioHandler {
   Future<void> Function()? onSkipNext;
   Future<void> Function()? onSkipPrevious;
 
+  /// Play/pause do sistema passam pelo controller para ter o
+  /// mesmo fade da tela (retomar seco fazia falha de áudio).
+  Future<void> Function()? onPlayRequest;
+  Future<void> Function()? onPauseRequest;
+
   void _broadcastState(PlaybackEvent event) {
     playbackState.add(
       playbackState.value.copyWith(
@@ -64,13 +69,25 @@ class RadioAudioHandler extends BaseAudioHandler {
 
   @override
   Future<void> play() async {
+    final request = onPlayRequest;
+    if (request != null) {
+      await request();
+      return;
+    }
     // Não aguardar: o Future do play() do just_audio só completa
     // quando a música pausa/termina, e o sistema espera retorno rápido.
     unawaited(player.play());
   }
 
   @override
-  Future<void> pause() => player.pause();
+  Future<void> pause() async {
+    final request = onPauseRequest;
+    if (request != null) {
+      await request();
+      return;
+    }
+    await player.pause();
+  }
 
   @override
   Future<void> seek(Duration position) => player.seek(position);

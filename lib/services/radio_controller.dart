@@ -117,6 +117,17 @@ class RadioController extends ChangeNotifier {
   bool _loadingTrack = false;
   int _loadingGeneration = 0;
 
+  /// Efeitos (EQ + ganho) já aplicados com a primeira faixa
+  /// preparada. Aplicar na abertura, antes de qualquer fonte
+  /// carregar, falhava (parâmetros do efeito só chegam com a
+  /// sessão de áudio ativa) e a nova tentativa caía ~2s depois,
+  /// no meio da primeira música: era a falha de áudio ao abrir.
+  bool _effectsApplied = false;
+
+  /// Fade de entrada/saída no play/pause: retomar cortando seco
+  /// fazia clique/falha quando o efeito reengatava na sessão.
+  int _fadeGeneration = 0;
+
   Station? _dragOriginStation;
   TrackRef? _dragOriginTrack;
   bool _dragWasPlaying = false;
@@ -151,14 +162,17 @@ class RadioController extends ChangeNotifier {
     final noiseInit = _noise.init(
       volumeGainEnabled: settings.volumeGainEnabled,
     );
-    await equalizer.init(
-      settings.eqGainsDb,
-      volumeGainEnabled: settings.volumeGainEnabled,
-    );
+    // EQ/ganho NÃO aplicam aqui: sem fonte carregada os
+    // parâmetros do efeito ainda não existem, a aplicação
+    // falhava e o retry entrava no meio da primeira música.
+    // Quem aplica é o primeiro _playTrack, com a faixa já
+    // preparada e antes do play().
     await noiseInit;
 
     handler.onSkipNext = next;
     handler.onSkipPrevious = previous;
+    handler.onPlayRequest = playWithFade;
+    handler.onPauseRequest = pauseWithFade;
     _playingSub = player.playingStream.listen((_) => notifyListeners());
     _stateSub = player.processingStateStream.listen((state) {
       if (state == ProcessingState.completed && !_dragTuning) {
@@ -291,6 +305,7 @@ class RadioController extends ChangeNotifier {
       return;
     }
     _dragTuning = true;
+    _cancelFade();
     _dragOriginStation = currentStation;
     _dragOriginTrack = currentTrack;
     // Chiado tocando = música estava entrando (sintonia anterior
@@ -519,6 +534,7 @@ class RadioController extends ChangeNotifier {
     settings = settings.copyWith(lastStationId: station.id);
     unawaited(_settingsRepo.save(settings));
 
+    _cancelFade();
     // Pré-carga do arrasto pronta: assentou, play() imediato com
     // o chiado resolvendo por cima, sem carregar nada agora.
     final preload = _preload;
@@ -580,6 +596,7 @@ class RadioController extends ChangeNotifier {
     // Próxima já enfileirada: pula direto nela, sem carregar
     // nada — a promoção acontece no listener de índice.
     if (_queuedNext != null && _queue != null) {
+      _cancelFade();
       await player.seekToNext();
       unawaited(player.play());
       return;
@@ -819,10 +836,35 @@ class RadioController extends ChangeNotifier {
       );
       errorMessage = null;
       if (stale()) return;
+      // Primeira faixa: efeitos aplicam agora, com a fonte já
+      // preparada (sessão de áudio ativa, parâmetros existem)
+      // e antes do play — nada de retry no meio da música.
+      final firstPlay = !_effectsApplied;
+      if (firstPlay) {
+        _effectsApplied = true;
+        try {
+          await equalizer
+              .init(
+                settings.eqGainsDb,
+                volumeGainEnabled: settings.volumeGainEnabled,
+              )
+              .timeout(const Duration(seconds: 2));
+        } catch (_) {
+          // Efeito lento não trava a abertura; o retry interno
+          // do serviço continua como reserva.
+        }
+        if (stale()) return;
+      }
       // Não aguardar play(): no just_audio o Future só completa ao
       // pausar/terminar; aguardar travaria troca de estação e próxima.
       // O chiado resolve junto, por cima do começo da música.
-      unawaited(player.play());
+      // Na abertura, fade curto mascara o engate dos efeitos.
+      if (firstPlay && !noiseOn) {
+        _playWithFadeIn();
+      } else {
+        _cancelFade();
+        unawaited(player.play());
+      }
       if (noiseOn) unawaited(_noise.resolve());
       notifyListeners();
       unawaited(_queueNextTrack());
@@ -856,15 +898,61 @@ class RadioController extends ChangeNotifier {
   Future<void> togglePlay() async {
     if (_dragTuning) return;
     if (player.playing) {
-      await player.pause();
+      await pauseWithFade();
     } else {
-      if (currentTrack == null && currentStation != null) {
-        await _advance(fromStart: false);
-      } else {
-        unawaited(player.play());
-      }
+      await playWithFade();
     }
     notifyListeners();
+  }
+
+  /// Play do usuário/sistema com fade de entrada: retomar seco
+  /// fazia a mesma falha da abertura, quando a sessão de áudio
+  /// e os efeitos reengatam.
+  Future<void> playWithFade() async {
+    if (_dragTuning) return;
+    if (currentTrack == null && currentStation != null) {
+      await _advance(fromStart: false);
+    } else {
+      _playWithFadeIn();
+    }
+    notifyListeners();
+  }
+
+  /// Pause do usuário/sistema com fade curto de saída, sem
+  /// clique; volume restaurado com a música já pausada.
+  Future<void> pauseWithFade() async {
+    final generation = ++_fadeGeneration;
+    for (var step = 9; step >= 0; step--) {
+      await player.setVolume(step / 10);
+      await Future<void>.delayed(const Duration(milliseconds: 12));
+      if (generation != _fadeGeneration) return;
+    }
+    await player.pause();
+    await player.setVolume(1);
+    notifyListeners();
+  }
+
+  void _playWithFadeIn() {
+    final generation = ++_fadeGeneration;
+    unawaited(() async {
+      await player.setVolume(0);
+      if (generation != _fadeGeneration) return;
+      unawaited(player.play());
+      for (var step = 1; step <= 10; step++) {
+        await Future<void>.delayed(
+          const Duration(milliseconds: 30),
+        );
+        if (generation != _fadeGeneration) return;
+        await player.setVolume(step / 10);
+      }
+    }());
+  }
+
+  /// Qualquer play direto (sintonia, próxima, arrasto) cancela
+  /// fade em curso e garante volume cheio.
+  void _cancelFade() {
+    _fadeGeneration++;
+    unawaited(player.setVolume(1));
   }
 
   /// Aplica configurações. [persist] false (slider em movimento)
