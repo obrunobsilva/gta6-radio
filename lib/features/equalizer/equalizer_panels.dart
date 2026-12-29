@@ -189,11 +189,20 @@ class CustomEqualizerPanel extends StatelessWidget {
   }
 
   SliderThemeData _sliderTheme(BuildContext context) {
+    // Tela baixa (celular deitado): overlay menor para as 5
+    // bandas caberem sem rolagem no Personalizado.
+    final short = MediaQuery.sizeOf(context).height < 500;
     return SliderTheme.of(context).copyWith(
       activeTrackColor: Colors.white,
       inactiveTrackColor: Colors.white.withValues(alpha: 0.3),
       thumbColor: Colors.white,
       overlayColor: Colors.white.withValues(alpha: 0.2),
+      overlayShape: RoundSliderOverlayShape(
+        overlayRadius: short ? 14 : 24,
+      ),
+      thumbShape: RoundSliderThumbShape(
+        enabledThumbRadius: short ? 9 : 10,
+      ),
       valueIndicatorColor: Colors.black87,
       valueIndicatorTextStyle: const TextStyle(
         fontFamily: _font,
