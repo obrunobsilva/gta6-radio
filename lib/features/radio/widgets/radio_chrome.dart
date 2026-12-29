@@ -181,9 +181,12 @@ class _RadioHeaderState extends State<RadioHeader> {
         controller.errorMessage != null && available < 140;
     // Celular em pé com fonte grande do sistema: o bloco
     // logo+título encolhe (scaleDown) em vez de estourar a
-    // linha em 360dp. Nos outros layouts segue como aprovado.
+    // linha em 360dp. Expanded (não Flexible solto): ocupa
+    // toda a sobra e empurra a engrenagem pra borda direita;
+    // solto, ela colava no título, quase no meio da tela.
+    // Nos outros layouts segue como aprovado.
     final leftBlock = portrait
-        ? Flexible(
+        ? Expanded(
             child: FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
