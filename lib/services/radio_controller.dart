@@ -136,6 +136,10 @@ class RadioController extends ChangeNotifier {
   int trackCountOf(String stationId) =>
       library?.tracksOf(stationId).length ?? 0;
 
+  /// Pacote de músicas carregado (qualquer estação, mesmo
+  /// desligada na fileira): é o que liga o título do topo.
+  bool get hasMusicPackage => (library?.totalTracks ?? 0) > 0;
+
   Future<void> init() async {
     settings = await _settingsRepo.load();
     // Estação inicial definida já na abertura: a moldura de seleção

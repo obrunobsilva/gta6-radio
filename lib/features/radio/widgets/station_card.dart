@@ -24,40 +24,36 @@ class StationCard extends StatelessWidget {
       scale: selected ? 1.0 : 0.88,
       duration: const Duration(milliseconds: 250),
       curve: Curves.easeOut,
-      child: AnimatedOpacity(
-        opacity: 1.0,
-        duration: const Duration(milliseconds: 250),
-        child: Center(
-          child: AspectRatio(
-            aspectRatio: 1,
-            child: Container(
-              margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(2),
-                border: Border.all(
-                  color: selected ? Colors.white : Colors.transparent,
-                  width: selected ? 5 : 1,
-                ),
-                boxShadow: selected
-                    ? [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.45),
-                          blurRadius: 24,
-                          spreadRadius: 2,
-                        ),
-                      ]
-                    : const [],
+      child: Center(
+        child: AspectRatio(
+          aspectRatio: 1,
+          child: Container(
+            margin: const EdgeInsets.symmetric(horizontal: 6, vertical: 10),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(2),
+              border: Border.all(
+                color: selected ? Colors.white : Colors.transparent,
+                width: selected ? 5 : 1,
               ),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(1),
-                child: station.logoAsset != null
-                    ? Image.asset(
-                        station.logoAsset!,
-                        fit: BoxFit.cover,
-                        errorBuilder: (_, __, ___) => _placeholder(),
-                      )
-                    : _placeholder(),
-              ),
+              boxShadow: selected
+                  ? [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.45),
+                        blurRadius: 24,
+                        spreadRadius: 2,
+                      ),
+                    ]
+                  : const [],
+            ),
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(1),
+              child: station.logoAsset != null
+                  ? Image.asset(
+                      station.logoAsset!,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => _placeholder(),
+                    )
+                  : _placeholder(),
             ),
           ),
         ),

@@ -338,6 +338,18 @@ class _RadioScreenState extends State<RadioScreen> {
             vertical: !portrait,
             compact: compact,
           );
+          // Troca de seção com fade curto, sem corte seco. A
+          // chave por seção evita duas fileiras com o mesmo
+          // PageController ao voltar rápido para a Rádio.
+          final animatedContent = AnimatedSwitcher(
+            duration: const Duration(milliseconds: 180),
+            switchInCurve: Curves.easeOut,
+            switchOutCurve: Curves.easeIn,
+            child: KeyedSubtree(
+              key: ValueKey(_section),
+              child: content,
+            ),
+          );
           return Column(
             children: [
               RadioHeader(
@@ -348,12 +360,12 @@ class _RadioScreenState extends State<RadioScreen> {
               if (portrait) menu,
               Expanded(
                 child: portrait
-                    ? content
+                    ? animatedContent
                     : Row(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
                           menu,
-                          Expanded(child: content),
+                          Expanded(child: animatedContent),
                         ],
                       ),
               ),

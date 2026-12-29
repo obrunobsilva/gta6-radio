@@ -26,8 +26,7 @@ class RadioHeader extends StatelessWidget {
   /// Celular em pé: título e logo menores, aviso em duas linhas.
   final bool portrait;
 
-  bool get _hasMusic => controller.visibleStations
-      .any((station) => controller.trackCountOf(station.id) > 0);
+  bool get _hasMusic => controller.hasMusicPackage;
 
   @override
   Widget build(BuildContext context) {
@@ -403,19 +402,19 @@ class PlaybackControls extends StatelessWidget {
       child: Row(
         mainAxisAlignment: alignment,
         children: [
-        _bigButton(
-          icon: Icons.skip_previous,
-          size: skipSize,
-          onPressed: controller.previous,
-        ),
-        SizedBox(width: spacing),
-        _bigButton(
-          icon: controller.isPlaying ? Icons.pause : Icons.play_arrow,
-          size: playSize,
-          filled: true,
-          onPressed: controller.togglePlay,
-        ),
-        SizedBox(width: spacing),
+          _bigButton(
+            icon: Icons.skip_previous,
+            size: skipSize,
+            onPressed: controller.previous,
+          ),
+          SizedBox(width: spacing),
+          _bigButton(
+            icon: controller.isPlaying ? Icons.pause : Icons.play_arrow,
+            size: playSize,
+            filled: true,
+            onPressed: controller.togglePlay,
+          ),
+          SizedBox(width: spacing),
           _bigButton(
             icon: Icons.skip_next,
             size: skipSize,

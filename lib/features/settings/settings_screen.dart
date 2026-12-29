@@ -44,17 +44,6 @@ ThemeData _neutralTheme(BuildContext context) {
       displayColor: _Neutral.text,
     ),
     iconTheme: const IconThemeData(color: _Neutral.text),
-    sliderTheme: const SliderThemeData(
-      activeTrackColor: _Neutral.text,
-      inactiveTrackColor: _Neutral.border,
-      thumbColor: _Neutral.text,
-      overlayColor: Color(0x22FFFFFF),
-      valueIndicatorColor: _Neutral.card,
-      valueIndicatorTextStyle: TextStyle(
-        fontFamily: _Neutral.font,
-        color: _Neutral.text,
-      ),
-    ),
     switchTheme: SwitchThemeData(
       thumbColor: WidgetStateProperty.resolveWith(
         (states) => states.contains(WidgetState.selected)
