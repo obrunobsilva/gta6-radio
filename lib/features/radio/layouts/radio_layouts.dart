@@ -4,10 +4,9 @@ import 'package:flutter/material.dart';
 
 import '../../../core/layout/responsive_layout.dart';
 import '../../../services/radio_controller.dart';
-import '../widgets/main_menu.dart';
 import '../widgets/radio_chrome.dart';
 
-/// Layouts da seção Rádio (o cabeçalho e o menu ficam na tela).
+/// Layouts da tela da rádio (o cabeçalho fica na tela).
 /// Mesmas peças e mesmo controller; só mudam posição/tamanho.
 /// Girar não reinicia a rádio.
 /// Em todos, nome/música/artista ficam logo abaixo do cartão da
@@ -18,12 +17,6 @@ typedef _LayoutArgs = ({
   PageController pageController,
   ValueChanged<int> onPageChanged,
   ValueChanged<int> onStationTap,
-
-  /// X (px da esquerda da tela) antes do qual os cartões já
-  /// sumiram por completo: logo depois do menu/tracinho, pra
-  /// nenhum cartão passar por trás dele. null = sem fade
-  /// (celular em pé, menu no topo).
-  double? fadeBeforeX,
 });
 
 StationCarousel _carousel(_LayoutArgs args) => StationCarousel(
@@ -63,31 +56,7 @@ class _CarouselSlot extends StatelessWidget {
           final desired =
               constraints.maxWidth * stationViewportFraction(kind) + 20;
           final height = desired.clamp(0.0, constraints.maxHeight);
-          Widget carousel = _carousel(args);
-          final fadeBeforeX = args.fadeBeforeX;
-          if (fadeBeforeX != null && constraints.maxWidth > 0) {
-            // Fileira centrada na tela: à esquerda de fadeBeforeX
-            // o cartão já sumiu por completo (nada passa por trás
-            // do menu/tracinho); o fade acontece nos 90px à
-            // direita dele, entrando na tela.
-            final start = (fadeBeforeX / constraints.maxWidth)
-                .clamp(0.0, 1.0);
-            final end = ((fadeBeforeX + 90) / constraints.maxWidth)
-                .clamp(start, 1.0);
-            carousel = ShaderMask(
-              blendMode: BlendMode.dstIn,
-              shaderCallback: (bounds) => LinearGradient(
-                colors: const [
-                  Colors.transparent,
-                  Colors.transparent,
-                  Colors.black,
-                  Colors.black,
-                ],
-                stops: [0, start, end, 1],
-              ).createShader(bounds),
-              child: carousel,
-            );
-          }
+          final carousel = _carousel(args);
           return Align(
             alignment: Alignment.bottomCenter,
             child: SizedBox(height: height, child: carousel),
@@ -106,14 +75,12 @@ class WideRadioLayout extends StatelessWidget {
     required this.pageController,
     required this.onPageChanged,
     required this.onStationTap,
-    this.fadeBeforeX,
   });
 
   final RadioController controller;
   final PageController pageController;
   final ValueChanged<int> onPageChanged;
   final ValueChanged<int> onStationTap;
-  final double? fadeBeforeX;
 
   @override
   Widget build(BuildContext context) {
@@ -128,16 +95,10 @@ class WideRadioLayout extends StatelessWidget {
             pageController: pageController,
             onPageChanged: onPageChanged,
             onStationTap: onStationTap,
-            fadeBeforeX: fadeBeforeX,
           ),
         ),
         const SizedBox(height: 14),
-        // Reserva simétrica da largura do menu lateral: título
-        // longo não passa atrás dele, centro mantido.
-        NowPlaying(
-          controller: controller,
-          sideInset: mainMenuWidth(compact: false),
-        ),
+        NowPlaying(controller: controller),
         const Spacer(flex: 2),
         PlaybackControls(controller: controller),
         const SizedBox(height: 18),
@@ -175,7 +136,6 @@ class PortraitRadioLayout extends StatelessWidget {
             pageController: pageController,
             onPageChanged: onPageChanged,
             onStationTap: onStationTap,
-            fadeBeforeX: null,
           ),
         ),
         const SizedBox(height: 14),
@@ -207,14 +167,12 @@ class LandscapePhoneRadioLayout extends StatelessWidget {
     required this.pageController,
     required this.onPageChanged,
     required this.onStationTap,
-    this.fadeBeforeX,
   });
 
   final RadioController controller;
   final PageController pageController;
   final ValueChanged<int> onPageChanged;
   final ValueChanged<int> onStationTap;
-  final double? fadeBeforeX;
 
   @override
   Widget build(BuildContext context) {
@@ -229,7 +187,6 @@ class LandscapePhoneRadioLayout extends StatelessWidget {
             pageController: pageController,
             onPageChanged: onPageChanged,
             onStationTap: onStationTap,
-            fadeBeforeX: fadeBeforeX,
           ),
         ),
         const SizedBox(height: 8),
@@ -237,9 +194,6 @@ class LandscapePhoneRadioLayout extends StatelessWidget {
           controller: controller,
           stationFontSize: 21,
           trackFontSize: 16,
-          // Idem tela larga: reserva do menu lateral dos dois
-          // lados, título centrado sem passar atrás do menu.
-          sideInset: mainMenuWidth(compact: true),
         ),
         const Spacer(flex: 2),
         PlaybackControls(

@@ -7,9 +7,7 @@ import 'package:flutter/material.dart';
 import '../../core/layout/responsive_layout.dart';
 import '../../domain/models/station.dart';
 import '../../services/radio_controller.dart';
-import '../equalizer/equalizer_panels.dart';
 import 'layouts/radio_layouts.dart';
-import 'widgets/main_menu.dart';
 import 'widgets/radio_chrome.dart';
 import 'widgets/vice_background.dart';
 
@@ -26,9 +24,6 @@ class RadioScreen extends StatefulWidget {
 }
 
 class _RadioScreenState extends State<RadioScreen> {
-  /// Seção do menu principal: EQUAL, RÁDIO ou PERSON.
-  MainSection _section = MainSection.radio;
-
   PageController? _pageController;
   RadioLayoutKind? _pageControllerLayout;
 
@@ -82,16 +77,6 @@ class _RadioScreenState extends State<RadioScreen> {
     // Sincronização programática assume a rolagem: o fim dela não
     // é assento de toque nem de arrasto.
     if (!_userDragging) _tapScrolling = false;
-    if (_section != MainSection.radio) {
-      // Fileira fora de cena: salta direto, sem animação, para
-      // voltar já centrada na estação que está tocando.
-      if (_pageController?.hasClients ?? false) {
-        _programmaticScrolling = true;
-        _pageController!.jumpToPage(index);
-        scheduleMicrotask(() => _programmaticScrolling = false);
-      }
-      return;
-    }
     if (_pageController?.hasClients ?? false) {
       _programmaticScrolling = true;
       unawaited(
@@ -140,7 +125,6 @@ class _RadioScreenState extends State<RadioScreen> {
   }
 
   void _onPageChanged(int page) {
-    if (_section != MainSection.radio) return;
     // Sintonizar é no assento, não ao cruzar metade do caminho —
     // mas a faixa da estação provável já pré-carrega aqui, para
     // no assento ser só play(), sem delay.
@@ -188,9 +172,6 @@ class _RadioScreenState extends State<RadioScreen> {
   /// `dragDetails` só vem em gesto do usuário — abertura, reancorar
   /// e sincronização programática passam direto.
   bool _onScrollNotification(ScrollNotification notification) {
-    // Rolagem das outras seções (presets/sliders) nunca é
-    // gesto na fileira: não sintoniza nem dispara chiado.
-    if (_section != MainSection.radio) return false;
     final dragDetails = switch (notification) {
       ScrollStartNotification(:final dragDetails) => dragDetails,
       ScrollUpdateNotification(:final dragDetails) => dragDetails,
@@ -245,67 +226,6 @@ class _RadioScreenState extends State<RadioScreen> {
     });
   }
 
-  /// Trocar de seção não sintoniza, não dispara chiado e não
-  /// muda a equalização. No PERSON, os sliders partem
-  /// do som atual; só mexer neles salva e aplica o ajuste.
-  void _selectSection(MainSection section) {
-    if (section == _section) return;
-    setState(() => _section = section);
-    if (section == MainSection.radio) {
-      // Voltar para a Rádio mantém a estação tocando centrada
-      // na fileira, sem sintonizar de novo nem mexer no som.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || _section != MainSection.radio) return;
-        final stations = controller.visibleStations;
-        final current = controller.currentStation;
-        if (current == null || stations.isEmpty) return;
-        final index = stations.indexWhere((s) => s.id == current.id);
-        if (index < 0) return;
-        _page = index;
-        final pageController = _pageController;
-        if (pageController == null || !pageController.hasClients) {
-          return;
-        }
-        if ((pageController.page?.round() ?? index) == index) return;
-        _programmaticScrolling = true;
-        pageController.jumpToPage(index);
-        scheduleMicrotask(() => _programmaticScrolling = false);
-      });
-    }
-  }
-
-  /// EQUAL/PERSON com os controles de reprodução
-  /// embaixo: a música continua tocando e dá para pausar/pular
-  /// sem voltar para a seção Rádio.
-  Widget _withControls(
-    Widget panel, {
-    required bool compact,
-    double sideInset = 0,
-  }) {
-    return Column(
-      children: [
-        // Reserva igual dos dois lados (a largura do menu): o
-        // painel desvia do menu da esquerda e continua centrado
-        // na tela, na mesma altura/centro do menu e do player.
-        // Só com reserva à esquerda ele ficava puxado pra direita
-        // metade da largura do menu — botões fora do centro.
-        Expanded(
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: sideInset),
-            child: panel,
-          ),
-        ),
-        PlaybackControls(
-          controller: controller,
-          playSize: compact ? 54 : 64,
-          skipSize: compact ? 44 : 52,
-          spacing: 24,
-        ),
-        SizedBox(height: compact ? 10 : 18),
-      ],
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     return PopScope(
@@ -344,18 +264,12 @@ class _RadioScreenState extends State<RadioScreen> {
           final pageController = _controllerFor(kind, initialPage);
           final portrait = kind == RadioLayoutKind.portraitPhone;
           final compact = kind != RadioLayoutKind.wide;
-          // Menu por cima, na esquerda: fileira e player centrados
-          // na tela (não no espaço que sobra), e os cartões somem
-          // por completo antes de chegar no menu/tracinho.
-          final menuWidth = mainMenuWidth(compact: compact);
-          final fadeBeforeX = portrait ? null : menuWidth + 6;
           final radio = switch (kind) {
             RadioLayoutKind.wide => WideRadioLayout(
                 controller: controller,
                 pageController: pageController,
                 onPageChanged: _onPageChanged,
                 onStationTap: _onStationTap,
-                fadeBeforeX: fadeBeforeX,
               ),
             RadioLayoutKind.portraitPhone => PortraitRadioLayout(
                 controller: controller,
@@ -363,66 +277,14 @@ class _RadioScreenState extends State<RadioScreen> {
                 onPageChanged: _onPageChanged,
                 onStationTap: _onStationTap,
               ),
-            RadioLayoutKind.landscapePhone => LandscapePhoneRadioLayout(
+            RadioLayoutKind.landscapePhone =>
+              LandscapePhoneRadioLayout(
                 controller: controller,
                 pageController: pageController,
                 onPageChanged: _onPageChanged,
                 onStationTap: _onStationTap,
-                fadeBeforeX: fadeBeforeX,
               ),
           };
-          Widget contentFor(MainSection section) => switch (section) {
-                MainSection.radio => radio,
-                MainSection.equalizer => _withControls(
-                    EqualizerPresetsPanel(controller: controller),
-                    compact: compact,
-                    sideInset: portrait ? 0 : menuWidth,
-                  ),
-                MainSection.custom => _withControls(
-                    CustomEqualizerPanel(
-                      controller: controller,
-                      vertical: portrait,
-                    ),
-                    compact: compact,
-                    sideInset: portrait ? 0 : menuWidth,
-                  ),
-              };
-          final menu = MainMenu(
-            section: _section,
-            onSelected: _selectSection,
-            vertical: !portrait,
-            compact: compact,
-          );
-          // Seções sempre montadas, troca com fade curto. Antes
-          // o AnimatedSwitcher desmontava a Rádio ao sair dela:
-          // o PageView remontava na página inicial do
-          // PageController e a estação tocando voltava fora do
-          // centro, dessincronizada da fileira. Montada, a
-          // posição da fileira não se perde.
-          final animatedContent = Stack(
-            children: [
-              for (final section in MainSection.values)
-                Positioned.fill(
-                  child: AnimatedOpacity(
-                    opacity: section == _section ? 1 : 0,
-                    duration: const Duration(milliseconds: 180),
-                    curve: Curves.easeOut,
-                    child: IgnorePointer(
-                      ignoring: section != _section,
-                      child: ExcludeSemantics(
-                        excluding: section != _section,
-                        // Fora do foco também: teclado/controle não
-                        // alcança controle de seção invisível.
-                        child: ExcludeFocus(
-                          excluding: section != _section,
-                          child: contentFor(section),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          );
           return Column(
             children: [
               RadioHeader(
@@ -430,33 +292,7 @@ class _RadioScreenState extends State<RadioScreen> {
                 compact: compact,
                 portrait: portrait,
               ),
-              // Respiro entre cabeçalho e menu no celular em pé:
-              // sem ele o menu ficava colado na logo/título.
-              if (portrait) ...[const SizedBox(height: 14), menu],
-              Expanded(
-                child: portrait
-                    ? animatedContent
-                    : Stack(
-                        children: [
-                          // Conteúdo em tela cheia: fileira e player
-                          // centrados na tela, menu por cima.
-                          Positioned.fill(child: animatedContent),
-                          // Menu centrado na área acima dos
-                          // controles de reprodução — a mesma
-                          // altura em que os painéis do EQUAL/
-                          // PERSON centram. Centrado na área
-                          // inteira, ele ficava meia altura dos
-                          // controles abaixo do centro dos
-                          // botões e dos ícones das rádios.
-                          Positioned(
-                            left: 0,
-                            top: 0,
-                            bottom: compact ? 64 : 82,
-                            child: Center(child: menu),
-                          ),
-                        ],
-                      ),
-              ),
+              Expanded(child: radio),
             ],
           );
         },

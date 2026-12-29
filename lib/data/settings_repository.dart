@@ -71,6 +71,9 @@ class SettingsRepository {
       'Plano' => 'Padrão',
       // Nomes antigos do ajuste à mão migram sem perder ganhos.
       'Manual' || 'Personalizada' => kEqCustomPreset,
+      // Preset removido da lista: volta para o Padrão, com
+      // ganhos zerados (não vira Personalizado).
+      final p when kEqRemovedPresets.contains(p) => 'Padrão',
       final p when kEqPresets.containsKey(p) || p == kEqCustomPreset => p,
       _ => kEqCustomPreset,
     };

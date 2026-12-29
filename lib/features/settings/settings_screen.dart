@@ -12,6 +12,7 @@ import '../../data/stations_catalog.dart';
 import '../../domain/models/app_settings.dart';
 import '../../domain/models/station.dart';
 import '../../services/radio_controller.dart';
+import '../equalizer/equalizer_panels.dart';
 
 /// Paleta neutra das Configurações: escuro profissional, sem o
 /// rosa/azul da tela da rádio. Fonte condensada, a mesma dos
@@ -445,6 +446,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       _title(context),
                       _section('Som'),
                       _soundCard(),
+                      _section('Equalização'),
+                      _card([
+                        EqualizerSettingsContent(controller: controller),
+                      ]),
                       _section('Estações na fileira'),
                       _stationsCard(),
                       // Carregar músicas por último: só se entra

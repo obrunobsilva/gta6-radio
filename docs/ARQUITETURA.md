@@ -23,10 +23,9 @@ lib/
     equalizer_service.dart   # equalizador do Android dentro do app
     tuning_noise.dart        # chiado contínuo durante o arrasto da fileira
   features/
-    radio/                   # tela principal (menu Rádio/Equalizador/
-                             # Personalizado), layouts e widgets
-    equalizer/               # presets e sliders do Personalizado
-    settings/                # chiado, estações e carregar músicas
+    radio/                   # tela principal, layouts e widgets
+    equalizer/               # presets e sliders (nas Configurações)
+    settings/                # som, equalização, estações e músicas
 test/                        # shuffle, ponto aleatório, catálogo, data, layout
 tools/                       # scripts p/ montar o data
 ```

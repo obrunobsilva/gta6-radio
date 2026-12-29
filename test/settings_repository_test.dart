@@ -73,13 +73,13 @@ void main() {
 
   test('preset salvo antigo ganha a curva normalizada', () async {
     SharedPreferences.setMockInitialValues({
-      'eq_preset': 'Rock',
+      'eq_preset': 'Carro',
       // Reforços antigos, sem normalização de volume.
       'eq_gains_db': ['5.0', '3.0', '-1.0', '3.0', '5.0'],
     });
     final settings = await SettingsRepository().load();
-    expect(settings.eqPreset, 'Rock');
-    expect(settings.eqGainsDb, kEqPresets['Rock']);
+    expect(settings.eqPreset, 'Carro');
+    expect(settings.eqGainsDb, kEqPresets['Carro']);
   });
 
   test('presets têm 5 bandas dentro da faixa dos controles', () {
@@ -130,9 +130,9 @@ void main() {
         levels.reduce((a, b) => a > b ? a : b) -
         levels.reduce((a, b) => a < b ? a : b);
     expect(spread, lessThanOrEqualTo(0.6));
-    // O caso relatado: Carro -> Dance não pode descer.
+    // Trocar entre presets principais não derruba o volume.
     final drop = loudness(kEqPresets['Carro']!) -
-        loudness(kEqPresets['Dance']!);
+        loudness(kEqPresets['Celular']!);
     expect(drop.abs(), lessThanOrEqualTo(0.2));
   });
 
@@ -140,8 +140,9 @@ void main() {
     // Músicas normalizadas com pico em -1,5 dB: reforço
     // acima de +1,5 dB empurra o pico para o limitador do
     // aparelho e o preset toca mais baixo/abafado que o
-    // Padrão em música densa. Vale para os 16 presets.
-    expect(kEqPresets, hasLength(16));
+    // Padrão em música densa. Vale para os presets que
+    // ficaram (só os principais).
+    expect(kEqPresets, hasLength(7));
     for (final entry in kEqPresets.entries) {
       for (final gain in entry.value) {
         expect(
@@ -174,22 +175,64 @@ void main() {
     expect(eqGainsWithHeadroom([]), isEmpty);
   });
 
-  test('desenho dos presets de referência do Android', () {
-    // Forma da referência preservada (ordem dos reforços e
-    // cortes), só comprimida: Dance reforça graves e
-    // presença e corta graves-médios, como o original
-    // [6, 0, 2, 4, 1]; Rock é sorriso, com médio cavado.
-    final dance = kEqPresets['Dance']!;
-    expect(dance[0], greaterThan(dance[1]));
-    expect(dance[3], greaterThan(dance[2]));
-    expect(dance[1], lessThan(0));
-    final rock = kEqPresets['Rock']!;
-    expect(rock[2], lessThan(rock[0]));
-    expect(rock[2], lessThan(rock[4]));
-    // Heavy Metal: médio é o pico, sem os +9 dB crus.
+  test('desenho dos presets principais', () {
+    // Heavy Metal: médio é o pico, sem os +9 dB crus da
+    // referência do Android.
     final metal = kEqPresets['Heavy Metal']!;
     expect(metal[2], metal.reduce((a, b) => a > b ? a : b));
     expect(metal[2], lessThanOrEqualTo(2));
+    // Celular corta graves (alto-falante pequeno) e reforça
+    // presença; Voz clara idem, com médio/presença no topo.
+    expect(kEqPresets['Celular']![0], lessThan(0));
+    expect(kEqPresets['Celular']![3], greaterThan(0));
+    expect(kEqPresets['Voz clara']![0], lessThan(0));
+    expect(
+      kEqPresets['Voz clara']![3],
+      greaterThan(kEqPresets['Voz clara']![0]),
+    );
+    // Graves fortes tem a prateleira de graves mais alta em
+    // relação aos médios.
+    final graves = kEqPresets['Graves fortes']!;
+    expect(graves[0] - graves[2], greaterThan(1.5));
+  });
+
+  test('preset removido salvo cai para o Padrão', () async {
+    for (final removed in kEqRemovedPresets) {
+      SharedPreferences.setMockInitialValues({
+        'eq_preset': removed,
+        'eq_gains_db': ['5.0', '3.0', '0.0', '3.0', '5.0'],
+        'eq_custom_gains_db': ['1.0', '0.0', '0.0', '0.0', '1.0'],
+      });
+      final settings = await SettingsRepository().load();
+      expect(settings.eqPreset, 'Padrão', reason: removed);
+      expect(settings.eqGainsDb, [0, 0, 0, 0, 0], reason: removed);
+      // O Personalizado guardado não se perde na migração.
+      expect(
+        settings.eqCustomGainsDb,
+        [1, 0, 0, 0, 1],
+        reason: removed,
+      );
+    }
+    // Nenhum removido continua na lista de presets.
+    for (final removed in kEqRemovedPresets) {
+      expect(kEqPresets.containsKey(removed), isFalse);
+    }
+  });
+
+  test('ganho de volume com presets restantes sem excesso', () {
+    // Com o ganho ligado, o reforço da banda mais alta de
+    // cada preset soma no máximo +3 dB sobre a folga de
+    // pico das músicas — longe do cenário que bombeava
+    // (+3 dB de ganho com preset de +2 dB, e antes +6 dB).
+    for (final entry in kEqPresets.entries) {
+      final maxBoost =
+          entry.value.reduce((a, b) => a > b ? a : b);
+      expect(
+        maxBoost + kVolumeGainDb,
+        lessThanOrEqualTo(3),
+        reason: entry.key,
+      );
+    }
   });
 
   test('mexer no Personalizado parte do preset que está tocando', () {
@@ -284,14 +327,14 @@ void main() {
       () async {
     SharedPreferences.setMockInitialValues({});
     final first = SettingsRepository().save(
-      const AppSettings(eqPreset: 'Rock', tuningNoiseEnabled: false),
+      const AppSettings(eqPreset: 'Carro', tuningNoiseEnabled: false),
     );
     final second = SettingsRepository().save(
-      const AppSettings(eqPreset: 'Jazz', tuningNoiseEnabled: true),
+      const AppSettings(eqPreset: 'Celular', tuningNoiseEnabled: true),
     );
     await Future.wait([first, second]);
     final settings = await SettingsRepository().load();
-    expect(settings.eqPreset, 'Jazz');
+    expect(settings.eqPreset, 'Celular');
     expect(settings.tuningNoiseEnabled, isTrue);
   });
 

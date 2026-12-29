@@ -172,54 +172,51 @@ const List<String> kEqBandLabels = [
 
 /// Presets prontos, ganhos em dB por banda (60 Hz → 14 kHz).
 ///
-/// Padrão (Flat), Normal, Pop, Rock, Hip Hop, Dance, Jazz,
-/// Clássica, Folk e Heavy Metal seguem o desenho dos presets
-/// de referência do equalizador de 5 bandas do Android. A
-/// referência é quase só reforço (Dance, por exemplo, é
-/// [6, 0, 2, 4, 1]); aplicar o desenho cru faz o Padrão
-/// soar baixo, e só subtrair a média aritmética cava cortes
-/// profundos nos médios (Dance virava [3, -3, -1, 1, -2] e
-/// o volume percebido descia ao trocar para ele). Por isso
-/// o desenho é comprimido para 55% ao redor de +0,5 dB:
-/// mantém a forma da referência, sem corte fundo, e o
-/// loudness percebido fica parelho entre os presets. No
-/// Heavy Metal o médio da referência (+9 dB) é limitado a
-/// +5 dB antes da compressão, para não estourar.
+/// Só os principais: Padrão, Carro, Celular, Fone de ouvido,
+/// Graves fortes, Voz clara e Heavy Metal. Os de gênero
+/// (Normal, Pop, Rock, Hip Hop, Funk, Dance, Jazz, Clássica
+/// e Folk) saíram — quem tinha um deles salvo cai para o
+/// Padrão no load (ver [kEqRemovedPresets]), sem quebrar.
 ///
-/// Carro, Celular, Fone de ouvido, Graves fortes e Voz
-/// clara são do app (não existem na referência), desenhados
-/// no mesmo critério de loudness. Funk deriva da média de
-/// Hip Hop e Dance já adaptados.
+/// Heavy Metal segue o desenho do preset de referência do
+/// equalizador de 5 bandas do Android (médio é o pico),
+/// comprimido para não cavar cortes fundos nem derrubar o
+/// loudness percebido. Carro, Celular, Fone de ouvido,
+/// Graves fortes e Voz clara são do app, desenhados no
+/// mesmo critério de loudness parelho entre presets.
 ///
-/// Revisão de headroom: nenhum preset passa de
-/// [kEqMaxBoostDb] em banda nenhuma. Antes, Carro, Pop, Hip
-/// Hop e Jazz reforçavam +2 dB, Dance +2,5 dB, Funk +3 dB e
-/// Graves fortes +3,5 dB — acima da folga de pico das
-/// músicas (-1,5 dB), então em música densa o limitador do
-/// aparelho segurava o corpo e o preset soava mais baixo/
-/// abafado que o Padrão. O reforço que passava do teto foi
-/// aparado só na banda ofensora (não a curva inteira, que
-/// derrubaria o loudness): o caráter fica — Graves fortes
-/// continua com a prateleira de graves mais alta em relação
-/// aos médios — e o loudness percebido segue parelho. Em
-/// Celular, Voz clara, Graves fortes e Hip Hop reforçavam
-/// bandas vizinhas juntas e a soma na sobreposição dos
-/// filtros passava do teto; a banda vizinha desceu 0,5 dB.
+/// Nenhum preset passa de [kEqMaxBoostDb] em banda nenhuma:
+/// acima da folga de pico das músicas (-1,5 dB), o
+/// limitador do aparelho segurava o corpo e o preset soava
+/// mais baixo/abafado que o Padrão. Em Celular, Voz clara e
+/// Graves fortes bandas vizinhas reforçam juntas; a vizinha
+/// desceu 0,5 dB para a soma na sobreposição dos filtros
+/// também ficar dentro do teto. Com o ganho de volume
+/// ligado (+1,5 dB), o excesso típico sobre o teto fica
+/// abaixo de 0,7 dB nos presets restantes — o limitador
+/// só encosta nos picos, sem bombear como no cenário
+/// antigo (+3 dB de ganho com preset de +2 dB).
 const Map<String, List<double>> kEqPresets = {
   'Padrão': [0, 0, 0, 0, 0],
-  'Normal': [1.5, 0, 0, 0, 1.5],
   'Carro': [1.5, 0.5, -0.5, 0.5, 1],
   'Celular': [-3, 0, 0.5, 1.5, 0],
   'Fone de ouvido': [1.5, 0, -0.5, 0.5, 1.5],
   'Graves fortes': [1.5, 1, -0.5, -0.5, -0.5],
   'Voz clara': [-2.5, -1, 1, 1.5, -0.5],
-  'Pop': [-1, 0.5, 1.5, 0, -1.5],
-  'Rock': [1.5, 0.5, -1.5, 0.5, 1.5],
-  'Hip Hop': [1.5, 0.5, -1, 0, 1],
-  'Funk': [1.5, 0, -0.5, 0.5, 0],
-  'Dance': [1.5, -1, 0, 1.5, -0.5],
-  'Jazz': [1.5, 0.5, -2, 0.5, 1.5],
-  'Clássica': [1.5, 0.5, -2, 1, 1],
-  'Folk': [1.5, 0, 0, 1, -0.5],
   'Heavy Metal': [1, -1, 1.5, 0, -1.5],
+};
+
+/// Presets que existiram e foram removidos. Quem tinha um
+/// deles salvo volta para o Padrão (ganhos zerados) em vez
+/// de virar Personalizado com a curva antiga.
+const Set<String> kEqRemovedPresets = {
+  'Normal',
+  'Pop',
+  'Rock',
+  'Hip Hop',
+  'Funk',
+  'Dance',
+  'Jazz',
+  'Clássica',
+  'Folk',
 };

@@ -390,19 +390,12 @@ class NowPlaying extends StatelessWidget {
     this.stationFontSize = 27,
     this.trackFontSize = 20,
     this.alignment = CrossAxisAlignment.center,
-    this.sideInset = 0,
   });
 
   final RadioController controller;
   final double stationFontSize;
   final double trackFontSize;
   final CrossAxisAlignment alignment;
-
-  /// Largura do menu lateral (layouts com menu na esquerda):
-  /// vira reserva igual dos dois lados, então título longo
-  /// encurta com reticências antes de passar atrás do menu e
-  /// o texto continua centrado na tela.
-  final double sideInset;
 
   @override
   Widget build(BuildContext context) {
@@ -412,7 +405,7 @@ class NowPlaying extends StatelessWidget {
         ? TextAlign.center
         : TextAlign.left;
     return Padding(
-      padding: EdgeInsets.symmetric(horizontal: 20 + sideInset),
+      padding: const EdgeInsets.symmetric(horizontal: 20),
       child: Column(
         crossAxisAlignment: alignment,
         mainAxisSize: MainAxisSize.min,
