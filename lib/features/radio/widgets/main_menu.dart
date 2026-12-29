@@ -91,6 +91,16 @@ class _MainMenuState extends State<MainMenu> {
     }
   }
 
+  /// Gesto cancelado (ex.: outro reconhecedor venceu): sem isto
+  /// o slide ficava preso deslocado, com _dragging ligado.
+  void _onDragCancel() {
+    if (!_dragging && _dragOffset == 0) return;
+    setState(() {
+      _dragging = false;
+      _dragOffset = 0;
+    });
+  }
+
   Widget _item(MainSection item, double position) {
     final distance = (item.index - position).abs().clamp(0.0, 1.0);
     // Fonte contida para as três palavras curtas ficarem
@@ -100,28 +110,49 @@ class _MainMenuState extends State<MainMenu> {
     // acompanha o slide, crescendo ao chegar no centro.
     final fontSize = baseSize * (1.22 - 0.22 * distance);
     final alpha = 1 - 0.4 * distance;
-    return InkWell(
-      borderRadius: BorderRadius.circular(6),
-      onTap: () => widget.onSelected(item),
-      child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: widget.vertical ? 10 : 6,
-          vertical: 6,
-        ),
-        child: Text(
-          item.label,
-          maxLines: 1,
-          softWrap: false,
-          style: TextStyle(
-            fontFamily: 'sans-serif-condensed',
-            fontSize: fontSize,
-            fontWeight:
-                distance < 0.5 ? FontWeight.w700 : FontWeight.w600,
-            letterSpacing: 1.2,
-            color: Colors.white.withValues(alpha: alpha),
-            shadows: const [
-              Shadow(color: Colors.black87, blurRadius: 6),
-            ],
+    // Mesmo padrão dos presets: botão + selecionado + rótulo.
+    return Semantics(
+      button: true,
+      selected: item == widget.section,
+      label: item.label,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(6),
+        onTap: () => widget.onSelected(item),
+        // Align expande até o slot inteiro: o alvo de toque é o
+        // slot, não só a palavra; a palavra fica onde estava e
+        // encolhe (scaleDown) se faltar largura, sem cortar.
+        child: Align(
+          alignment: widget.vertical
+              ? Alignment.centerLeft
+              : Alignment.center,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: widget.vertical
+                ? Alignment.centerLeft
+                : Alignment.center,
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: widget.vertical ? 10 : 6,
+                vertical: 6,
+              ),
+              child: Text(
+                item.label,
+                maxLines: 1,
+                softWrap: false,
+                style: TextStyle(
+                  fontFamily: 'sans-serif-condensed',
+                  fontSize: fontSize,
+                  fontWeight: distance < 0.5
+                      ? FontWeight.w700
+                      : FontWeight.w600,
+                  letterSpacing: 1.2,
+                  color: Colors.white.withValues(alpha: alpha),
+                  shadows: const [
+                    Shadow(color: Colors.black87, blurRadius: 6),
+                  ],
+                ),
+              ),
+            ),
           ),
         ),
       ),
@@ -152,6 +183,7 @@ class _MainMenuState extends State<MainMenu> {
     final available =
         mainMenuWidth(compact: widget.compact) - leftMargin - 16 - 20;
     final wordWidth = painter.width.clamp(0.0, available);
+    painter.dispose();
     return leftMargin + 10 + wordWidth + 6;
   }
 
@@ -191,15 +223,7 @@ class _MainMenuState extends State<MainMenu> {
                   right: 16,
                   top: slot + (item.index - position) * slot,
                   height: slot,
-                  child: Align(
-                    alignment: Alignment.centerLeft,
-                    // Encolhe se faltar largura: nunca corta.
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      alignment: Alignment.centerLeft,
-                      child: _item(item, position),
-                    ),
-                  ),
+                  child: _item(item, position),
                 ),
               // Tracinho fixo no centro, quase colado nas
               // palavras do menu.
@@ -219,12 +243,7 @@ class _MainMenuState extends State<MainMenu> {
                 width: slot,
                 top: 0,
                 height: 46,
-                child: Center(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: _item(item, position),
-                  ),
-                ),
+                child: _item(item, position),
               ),
             Positioned(
               left: slot * 1.5 - 15,
@@ -242,6 +261,7 @@ class _MainMenuState extends State<MainMenu> {
         onVerticalDragUpdate: (details) => _onDragUpdate(details.delta.dy),
         onVerticalDragEnd: (details) =>
             _onDragEnd(details.primaryVelocity ?? 0),
+        onVerticalDragCancel: _onDragCancel,
         child: SizedBox(
           width: mainMenuWidth(compact: widget.compact),
           height: slot * MainSection.values.length,
@@ -254,6 +274,7 @@ class _MainMenuState extends State<MainMenu> {
       onHorizontalDragUpdate: (details) => _onDragUpdate(details.delta.dx),
       onHorizontalDragEnd: (details) =>
           _onDragEnd(details.primaryVelocity ?? 0),
+      onHorizontalDragCancel: _onDragCancel,
       child: SizedBox(height: 56, child: slide),
     );
   }

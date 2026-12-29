@@ -47,13 +47,68 @@ class StationCard extends StatelessWidget {
             ),
             child: ClipRRect(
               borderRadius: BorderRadius.circular(1),
-              child: station.logoAsset != null
-                  ? Image.asset(
-                      station.logoAsset!,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, __, ___) => _placeholder(),
-                    )
-                  : _placeholder(),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  if (station.logoAsset == null) return _placeholder();
+                  // cacheWidth proporcional ao cartão na tela
+                  // (teto: os 640px das logos): multimídia fraca
+                  // não decodifica a logo inteira à toa.
+                  final cacheWidth = constraints.maxWidth.isFinite
+                      ? (constraints.maxWidth *
+                              MediaQuery.devicePixelRatioOf(context))
+                          .round()
+                          .clamp(1, 640)
+                      : null;
+                  final logo = Image.asset(
+                    station.logoAsset!,
+                    fit: BoxFit.cover,
+                    cacheWidth: cacheWidth,
+                    errorBuilder: (_, __, ___) => _placeholder(),
+                  );
+                  if (trackCount != 0) return logo;
+                  // Selo sobre a logo: sem ele, estação sem
+                  // músicas parecia igual às demais na fileira.
+                  // (O placeholder já traz o aviso no desenho.)
+                  return Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Positioned.fill(child: logo),
+                      Positioned(
+                        left: 8,
+                        bottom: 8,
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: constraints.maxWidth > 16
+                                ? constraints.maxWidth - 16
+                                : constraints.maxWidth,
+                          ),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 3,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.65),
+                              borderRadius: BorderRadius.circular(999),
+                            ),
+                            child: const Text(
+                              'sem músicas',
+                              maxLines: 1,
+                              softWrap: false,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  );
+                },
+              ),
             ),
           ),
         ),

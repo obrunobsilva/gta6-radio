@@ -104,8 +104,18 @@ AppSettings settingsWithCustomEqBand(
   int band,
   double value,
 ) {
-  final gains = List<double>.of(settings.eqGainsDb);
-  gains[band] = value;
+  // Banda fora da lista ou valor não finito (NaN/infinito de
+  // slider/estado corrompido) não mexe em nada, em vez de
+  // estourar RangeError ou envenenar os ganhos salvos.
+  if (band < 0 || band >= settings.eqGainsDb.length) return settings;
+  if (!value.isFinite) return settings;
+  // Ganhos atuais também são saneados: nenhum NaN/infinito
+  // antigo sobrevive ao ajuste, e tudo fica em ±10 dB.
+  final gains = [
+    for (final gain in settings.eqGainsDb)
+      gain.isFinite ? gain.clamp(kEqMinDb, kEqMaxDb).toDouble() : 0.0,
+  ];
+  gains[band] = value.clamp(kEqMinDb, kEqMaxDb).toDouble();
   return settings.copyWith(
     eqPreset: kEqCustomPreset,
     eqGainsDb: List<double>.of(gains),
@@ -136,13 +146,18 @@ const double kEqMaxBoostDb = 1.5;
 /// dentro do teto e passam sem compensação.
 List<double> eqGainsWithHeadroom(List<double> gainsDb) {
   if (gainsDb.isEmpty) return const [];
-  var maxGain = gainsDb.first;
-  for (final gain in gainsDb) {
+  // NaN/infinito não entra na conta nem sai para o efeito:
+  // vira 0 dB, senão o máximo e a curva inteira viram NaN.
+  final gains = [
+    for (final gain in gainsDb) gain.isFinite ? gain : 0.0,
+  ];
+  var maxGain = gains.first;
+  for (final gain in gains) {
     if (gain > maxGain) maxGain = gain;
   }
   final excess = maxGain - kEqMaxBoostDb;
-  if (excess <= 0) return List<double>.of(gainsDb);
-  return [for (final gain in gainsDb) gain - excess];
+  if (excess <= 0) return gains;
+  return [for (final gain in gains) gain - excess];
 }
 
 /// Bandas do equalizador de 5 faixas do Android (centros típicos

@@ -20,6 +20,21 @@ const Set<String> kAudioExtensions = {
 bool _isAudio(String name) =>
     kAudioExtensions.contains(p.extension(name).toLowerCase());
 
+/// Lixo que o macOS enfia em pacote/pasta: pasta `__MACOSX`
+/// e arquivos `._Nome` (resource fork) não são música.
+bool _isJunkPath(List<String> parts) {
+  if (parts.any((part) => part.toLowerCase() == '__macosx')) {
+    return true;
+  }
+  return parts.isNotEmpty && parts.last.startsWith('._');
+}
+
+List<String> _partsOf(String path) => path
+    .replaceAll('\\', '/')
+    .split('/')
+    .where((part) => part.isNotEmpty && part != '.')
+    .toList();
+
 /// Biblioteca local: varre pasta ou ZIP e organiza por estação
 /// (subpasta = id da estação, ex.: `flash-fm/Artista - Musica.mp3`).
 /// Arquivos fora de estação conhecida são ignorados.
@@ -35,6 +50,11 @@ class MusicLibrary {
   final Map<String, ZipEntryInfo> _zipEntriesByName = {};
   final Map<String, TarEntryInfo> _tarEntriesByName = {};
 
+  /// Caminhos relativos normalizados já vistos neste scan,
+  /// para a mesma música não entrar duas vezes (duplicada no
+  /// pacote, ou `Flash-FM/A.mp3` + `flash-fm/a.mp3` na pasta).
+  final Set<String> _seenPaths = {};
+
   final Map<String, List<TrackRef>> tracksByStation = {};
 
   int get totalTracks =>
@@ -43,14 +63,31 @@ class MusicLibrary {
   List<TrackRef> tracksOf(String stationId) =>
       tracksByStation[stationId] ?? const [];
 
+  /// Fecha a fonte do pacote (handle do ZIP/TAR). Chamado ao
+  /// trocar de fonte no [scan] e disponível para quem descarta
+  /// a biblioteca; sem isso o handle vazava a cada rescan.
+  Future<void> close() async {
+    final zipReader = _zipReader;
+    final tarReader = _tarReader;
+    _zipReader = null;
+    _tarReader = null;
+    _zipEntriesByName.clear();
+    _tarEntriesByName.clear();
+    await zipReader?.close();
+    await tarReader?.close();
+  }
+
+  void dispose() {
+    close().ignore();
+  }
+
   /// Varre a fonte configurada; caminho inválido lança exceção com
   /// mensagem exibível ao usuário.
   Future<void> scan() async {
+    // Trocar de fonte fecha a anterior antes de abrir a nova.
+    await close();
     tracksByStation.clear();
-    _zipEntriesByName.clear();
-    _tarEntriesByName.clear();
-    _zipReader = null;
-    _tarReader = null;
+    _seenPaths.clear();
     if (settings.sourcePath.trim().isEmpty) {
       throw const FormatException(
         'Nenhum pacote de músicas configurado. '
@@ -63,17 +100,37 @@ class MusicLibrary {
     } else {
       await _scanPackage(File(settings.sourcePath));
     }
+    // Sanidade mínima: fonte sem nenhuma música válida é
+    // erro claro, não biblioteca vazia silenciosa.
+    if (totalTracks == 0) {
+      throw const FormatException(
+        'Nenhuma música válida encontrada nesse pacote. '
+        'Confira se é o pacote de músicas certo e importe '
+        'de novo.',
+      );
+    }
   }
 
   Future<void> _scanFolder(Directory root) async {
     if (!await root.exists()) {
       throw FormatException('Pasta não encontrada: ${root.path}');
     }
-    await for (final entity in root.list(recursive: true, followLinks: false)) {
+    await for (final entity
+        in root.list(recursive: true, followLinks: false)) {
       if (entity is! File || !_isAudio(entity.path)) continue;
       final relative = p.relative(entity.path, from: root.path);
       final stationId = _stationIdOf(relative);
       if (stationId == null) continue;
+      // Arquivo de 0 byte é resto de cópia interrompida,
+      // não música tocável. Sumiu no meio do scan: ignora.
+      int size;
+      try {
+        size = await entity.length();
+      } catch (_) {
+        continue;
+      }
+      if (size == 0) continue;
+      if (!_markSeen(relative, stationId)) continue;
       tracksByStation.putIfAbsent(stationId, () => []).add(
             TrackRef(
               stationId: stationId,
@@ -95,14 +152,14 @@ class MusicLibrary {
     if (await TarReader.looksLikeTar(packageFile)) {
       _tarReader = TarReader(packageFile);
       for (final entry in await _tarReader!.entries()) {
-        _addPackageTrack(entry.name, () {
+        _addPackageTrack(entry.name, entry.size, () {
           _tarEntriesByName[entry.name] = entry;
         });
       }
     } else {
       _zipReader = ZipStoredReader(packageFile);
       for (final entry in await _zipReader!.entries()) {
-        _addPackageTrack(entry.name, () {
+        _addPackageTrack(entry.name, entry.compressedSize, () {
           _zipEntriesByName[entry.name] = entry;
         });
       }
@@ -110,10 +167,16 @@ class MusicLibrary {
     _sortAll();
   }
 
-  void _addPackageTrack(String entryName, void Function() register) {
+  void _addPackageTrack(
+    String entryName,
+    int size,
+    void Function() register,
+  ) {
     if (!_isAudio(entryName)) return;
+    if (size == 0) return; // entrada vazia não é música
     final stationId = _stationIdOf(entryName);
     if (stationId == null) return;
+    if (!_markSeen(entryName, stationId)) return;
     register();
     tracksByStation.putIfAbsent(stationId, () => []).add(
           TrackRef(
@@ -125,15 +188,24 @@ class MusicLibrary {
         );
   }
 
+  /// Registra o caminho normalizado (da estação em diante,
+  /// minúsculas); false se já visto neste scan.
+  bool _markSeen(String path, String stationId) {
+    final parts = _partsOf(path);
+    final stationIndex = parts.indexWhere(
+      (part) => part.toLowerCase() == stationId,
+    );
+    final relative = stationIndex < 0
+        ? parts.join('/')
+        : parts.skip(stationIndex).join('/');
+    return _seenPaths.add(relative.toLowerCase());
+  }
+
   /// Estação do caminho, se conhecida. Aceita um nível extra de raiz
   /// (`radios/flash-fm/...`) e ignora maiúsculas (`Flash-FM/`).
   String? _stationIdOf(String relativePath) {
-    final parts = relativePath
-        .replaceAll('\\', '/')
-        .split('/')
-        .where((part) => part.isNotEmpty && part != '.')
-        .toList();
-    if (parts.length < 2) return null;
+    final parts = _partsOf(relativePath);
+    if (parts.length < 2 || _isJunkPath(parts)) return null;
     final first = parts[0].toLowerCase();
     if (_stationIds.contains(first)) return first;
     if (parts.length >= 3) {
@@ -165,26 +237,42 @@ class MusicLibrary {
     }
     final cacheDir = await getTemporaryDirectory();
     final ext = p.extension(track.location).toLowerCase();
-    final stamp = '${DateTime.now().microsecondsSinceEpoch}_${_extractCounter++}';
+    final stamp =
+        '${DateTime.now().microsecondsSinceEpoch}_${_extractCounter++}';
     final destination =
         File(p.join(cacheDir.path, 'tocando_$stamp$ext'));
     if (tarEntry != null && _tarReader != null) {
       await _tarReader!.extractEntry(tarEntry, destination);
+    } else if (zipEntry != null && _zipReader != null) {
+      await _zipReader!.extractEntry(zipEntry, destination);
     } else {
-      await _zipReader!.extractEntry(zipEntry!, destination);
+      // Biblioteca fechada/trocada depois do scan.
+      throw FormatException(
+        'Música não encontrada no pacote: ${track.location}',
+      );
     }
     _cleanOldExtracts(cacheDir, keep: destination.path);
     return destination.path;
   }
 
+  /// Apaga extrações antigas do cache, só as com mais de
+  /// 10 minutos: a recém-criada (inclusive de outra extração
+  /// concorrente) e a que o player ainda pode ter aberta
+  /// ficam. Antes apagava todas as outras na hora, inclusive
+  /// a música que estava tocando.
   void _cleanOldExtracts(Directory cacheDir, {required String keep}) {
-    // Best-effort: o player pode ainda ter o anterior aberto.
+    final cutoff = DateTime.now().subtract(
+      const Duration(minutes: 10),
+    );
     cacheDir.list().listen(
-      (entity) {
-        if (entity is File &&
-            entity.path != keep &&
-            p.basename(entity.path).startsWith('tocando_')) {
-          entity.delete().ignore();
+      (entity) async {
+        if (entity is! File || entity.path == keep) return;
+        if (!p.basename(entity.path).startsWith('tocando_')) return;
+        try {
+          final modified = await entity.lastModified();
+          if (modified.isBefore(cutoff)) await entity.delete();
+        } catch (_) {
+          // Best-effort: arquivo em uso some numa próxima.
         }
       },
       onError: (_) {},

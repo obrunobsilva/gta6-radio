@@ -48,6 +48,10 @@ class TuningNoise {
   bool? _appliedVolumeGain;
   int _gainGeneration = 0;
 
+  /// Aplicações do ganho serializadas: toggle rápido não
+  /// pode ter o setEnabled antigo pousando depois do novo.
+  Future<void> _gainChain = Future<void>.value();
+
   bool get available => _path != null;
   bool get looping => _looping;
 
@@ -75,29 +79,35 @@ class TuningNoise {
     await _applyVolumeGain();
   }
 
-  Future<void> _applyVolumeGain() async {
+  Future<void> _applyVolumeGain() {
     final enabled = _volumeGainEnabled;
-    if (_appliedVolumeGain == enabled) return;
-    final generation = ++_gainGeneration;
-    try {
-      await _loudnessEnhancer
-          .setTargetGain(
-            enabled ? kTuningNoiseVolumeGainDb : 0,
-          )
-          .timeout(const Duration(seconds: 1));
-      // Switch mexeu de novo no meio: a aplicação antiga não
-      // pode desfazer o ajuste mais novo.
-      if (generation != _gainGeneration) return;
-      await _loudnessEnhancer
-          .setEnabled(enabled)
-          .timeout(const Duration(seconds: 1));
-      if (generation == _gainGeneration) {
-        _appliedVolumeGain = enabled;
-      }
-    } catch (_) {
-      // Sem suporte/efeito ainda não pegou: o próximo
-      // startLoop tenta de novo, sem atrasar o chiado.
+    if (_appliedVolumeGain == enabled) {
+      return Future<void>.value();
     }
+    final generation = ++_gainGeneration;
+    _gainChain = _gainChain.then((_) async {
+      // Switch mexeu de novo: aplicação substituída nem começa.
+      if (generation != _gainGeneration) return;
+      if (_appliedVolumeGain == enabled) return;
+      try {
+        await _loudnessEnhancer
+            .setTargetGain(
+              enabled ? kTuningNoiseVolumeGainDb : 0,
+            )
+            .timeout(const Duration(seconds: 1));
+        if (generation != _gainGeneration) return;
+        await _loudnessEnhancer
+            .setEnabled(enabled)
+            .timeout(const Duration(seconds: 1));
+        if (generation == _gainGeneration) {
+          _appliedVolumeGain = enabled;
+        }
+      } catch (_) {
+        // Sem suporte/efeito ainda não pegou: o próximo
+        // startLoop tenta de novo, sem atrasar o chiado.
+      }
+    });
+    return _gainChain;
   }
 
   Future<void> _init() async {

@@ -2,7 +2,7 @@ import 'dart:ui';
 
 import '../domain/models/station.dart';
 
-/// Catálogo de estações (24, todas de música; 2 secretas).
+/// Catálogo de estações (22, todas de música; 2 secretas).
 ///
 /// Estação nova = uma entrada aqui: [Station.id] é o nome da pasta no
 /// pacote de músicas e o resto do app se adapta. Logo real em

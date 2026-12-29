@@ -7,10 +7,16 @@ import 'package:just_audio/just_audio.dart';
 /// separado da tela, e segue tocando fora do app.
 class RadioAudioHandler extends BaseAudioHandler {
   RadioAudioHandler(this.player) {
-    player.playbackEventStream.listen(_broadcastState);
+    // Erro do player é tratado pelo controller; aqui ele não
+    // pode virar exceção não tratada nem matar a subscription.
+    _eventSub = player.playbackEventStream.listen(
+      _broadcastState,
+      onError: (_) {},
+    );
   }
 
   final AudioPlayer player;
+  StreamSubscription<PlaybackEvent>? _eventSub;
 
   Future<void> Function()? onSkipNext;
   Future<void> Function()? onSkipPrevious;
@@ -57,7 +63,8 @@ class RadioAudioHandler extends BaseAudioHandler {
   }) {
     mediaItem.add(
       MediaItem(
-        // Id único por estação+música (título sozinho repete entre estações).
+        // Id único por estação+música: título sozinho repete
+        // entre estações.
         id: '$stationId/$trackTitle',
         album: stationName,
         title: trackTitle,
@@ -100,6 +107,8 @@ class RadioAudioHandler extends BaseAudioHandler {
 
   @override
   Future<void> stop() async {
+    await _eventSub?.cancel();
+    _eventSub = null;
     await player.stop();
     await super.stop();
   }

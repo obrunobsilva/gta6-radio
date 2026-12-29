@@ -43,11 +43,21 @@ class TrackRef {
 }
 
 /// "01 - Artista - Musica.mp3" -> "Artista - Musica"
+///
+/// Só sai numeração de faixa com zero à esquerda ("01 - ",
+/// "01. ", "001) "): número sem zero pode ser nome da banda,
+/// como em "3 Doors Down - Kryptonite", e fica.
 String prettyTrackTitle(String fileName) {
-  var name = fileName.replaceAll('\\', '/').split('/').last;
+  final base = fileName.replaceAll('\\', '/').split('/').last;
+  var name = base;
   final dot = name.lastIndexOf('.');
   if (dot > 0) name = name.substring(0, dot);
+  final withoutExtension = name.trim();
   name = name.replaceAll('_', ' ').trim();
-  name = name.replaceFirst(RegExp(r'^\d{1,3}\s*[-.)]?\s+'), '');
-  return name.isEmpty ? fileName : name;
+  name = name.replaceFirst(RegExp(r'^0\d{1,3}(?:\s*[-.)]\s*|\s+)'), '');
+  name = name.trim();
+  // Título vazio cai para o nome do arquivo sem extensão,
+  // nunca para o caminho inteiro.
+  if (name.isNotEmpty) return name;
+  return withoutExtension.isEmpty ? base : withoutExtension;
 }

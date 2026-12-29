@@ -1,3 +1,5 @@
+import 'dart:async';
+
 // material.dart (não material_ui) p/ compatibilidade com Flutter >= 3.27.
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
@@ -10,8 +12,14 @@ import 'services/radio_controller.dart';
 /// Tela cheia imersiva: some a barra do sistema (voltar/home/
 /// recentes + relógio). Arrastar da borda mostra por instantes e
 /// ela se esconde sozinha (immersiveSticky).
-Future<void> aplicarTelaCheia() {
-  return SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
+Future<void> aplicarTelaCheia() async {
+  try {
+    await SystemChrome.setEnabledSystemUIMode(
+      SystemUiMode.immersiveSticky,
+    );
+  } catch (_) {
+    // Sem tela cheia o app abre do mesmo jeito, com a barra.
+  }
 }
 
 class Gta6RadioApp extends StatefulWidget {
@@ -44,6 +52,12 @@ class _Gta6RadioAppState extends State<Gta6RadioApp>
     // arquivos) costuma trazer a barra de volta: reaplica.
     if (state == AppLifecycleState.resumed) {
       aplicarTelaCheia();
+    }
+    // Saiu do app no meio do arrasto: assenta de volta na
+    // origem, senão o chiado fica em loop em segundo plano.
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.hidden) {
+      unawaited(widget.controller.cancelStationDrag());
     }
   }
 

@@ -135,6 +135,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   final PackageImporter _importer = PackageImporter();
 
   int? _internalSize;
+
+  /// Fluxo de importação aberto desde o toque (diálogos,
+  /// seletor, confirmação e extração): toque duplo no botão
+  /// não abre dois fluxos. _importing só liga na extração.
+  bool _importFlowActive = false;
   bool _importing = false;
   double _importProgress = 0;
   bool _cancelImport = false;
@@ -191,6 +196,17 @@ class _SettingsScreenState extends State<SettingsScreen> {
           'ou use "Procurar nas pastas do aparelho".';
     }
     final text = error.toString();
+    // Disco cheio no meio da extração (errno 28): sem isto caía
+    // no genérico "não consegui ler", que manda conferir o
+    // arquivo em vez de liberar espaço.
+    final noSpace = text.contains('No space left') ||
+        text.contains('errno = 28') ||
+        (error is FileSystemException && error.osError?.errorCode == 28);
+    if (noSpace) {
+      return 'Sem espaço livre no aparelho para extrair as '
+          'músicas. Apague cópias do .tar ou libere espaço e '
+          'tente de novo.';
+    }
     final denied = text.contains('Permission denied') ||
         text.contains('errno = 13') ||
         (error is FileSystemException && error.osError?.errorCode == 13);
@@ -265,7 +281,9 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Future<void> _importPackage() async {
-    if (_importing) return;
+    // Trava já no toque, antes de qualquer await/diálogo.
+    if (_importFlowActive || _importing) return;
+    _importFlowActive = true;
     PackageSource? source;
     try {
       source = await _choosePackageSource();
@@ -315,7 +333,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
         source,
         stationIds: kStations.map((station) => station.id).toSet(),
         onProgress: (progress) {
-          if (mounted) setState(() => _importProgress = progress);
+          if (!mounted) return;
+          // Nunca fora de 0..1: percentual e barra sãos mesmo
+          // se a origem reportar além do total.
+          setState(() => _importProgress = progress.clamp(0.0, 1.0));
         },
         isCancelled: () => _cancelImport,
       );
@@ -332,9 +353,13 @@ class _SettingsScreenState extends State<SettingsScreen> {
       // mensagem visível na tela, em português e sem erro cru.
       _showImportMessage(_friendlyImportError(e), failed: true);
     } finally {
-      await source?.close();
-      if (mounted && _importing) setState(() => _importing = false);
-      await _refreshInternal();
+      try {
+        await source?.close();
+        if (mounted && _importing) setState(() => _importing = false);
+        await _refreshInternal();
+      } finally {
+        _importFlowActive = false;
+      }
     }
   }
 
@@ -536,7 +561,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
   /// aparelho pode ser apagado depois da importação.
   Widget _internalPackageSection(bool internalInUse) {
     if (_importing) {
-      final percent = (_importProgress * 100).round();
+      final progress = _importProgress.clamp(0.0, 1.0);
+      final percent = (progress * 100).round();
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -550,7 +576,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
           ),
           const SizedBox(height: 12),
           LinearProgressIndicator(
-            value: _importProgress,
+            value: progress,
             minHeight: 10,
             borderRadius: BorderRadius.circular(6),
             color: _Neutral.muted,
@@ -808,6 +834,13 @@ class _FolderBrowserPageState extends State<_FolderBrowserPage> {
   String? _error;
   bool _loading = true;
 
+  /// Tamanho de cada arquivo da pasta aberta, cacheado: o
+  /// FutureBuilder não recria o future a cada build/rolagem.
+  final Map<String, Future<int>> _fileSizes = {};
+
+  Future<int> _sizeOf(File file) =>
+      _fileSizes.putIfAbsent(file.path, file.length);
+
   @override
   void initState() {
     super.initState();
@@ -816,20 +849,30 @@ class _FolderBrowserPageState extends State<_FolderBrowserPage> {
 
   Future<List<Directory>> _roots() async {
     final roots = <Directory>[];
-    for (final path in ['/storage/emulated/0', '/sdcard']) {
-      final dir = Directory(path);
-      if (await dir.exists() &&
-          !roots.any((root) => root.path == dir.path)) {
-        roots.add(dir);
+    // Dedupe pelo caminho canônico: /sdcard e
+    // /storage/emulated/0 são o mesmo lugar (link simbólico)
+    // e apareciam como dois volumes na lista.
+    final seen = <String>{};
+    Future<void> addRoot(Directory dir) async {
+      if (!await dir.exists()) return;
+      String canonical;
+      try {
+        canonical = await dir.resolveSymbolicLinks();
+      } catch (_) {
+        canonical = dir.path;
       }
+      if (seen.add(canonical)) roots.add(dir);
+    }
+
+    for (final path in ['/storage/emulated/0', '/sdcard']) {
+      await addRoot(Directory(path));
     }
     try {
       await for (final entity in Directory('/storage').list()) {
         if (entity is Directory &&
             !entity.path.endsWith('/emulated') &&
-            !entity.path.endsWith('/self') &&
-            !roots.any((root) => root.path == entity.path)) {
-          roots.add(entity);
+            !entity.path.endsWith('/self')) {
+          await addRoot(entity);
         }
       }
     } catch (_) {}
@@ -852,6 +895,7 @@ class _FolderBrowserPageState extends State<_FolderBrowserPage> {
   }
 
   Future<void> _open(Directory dir) async {
+    if (!mounted) return;
     setState(() {
       _loading = true;
       _error = null;
@@ -874,6 +918,8 @@ class _FolderBrowserPageState extends State<_FolderBrowserPage> {
         if (aDir != bDir) return aDir ? -1 : 1;
         return a.path.toLowerCase().compareTo(b.path.toLowerCase());
       });
+      // Pasta nova: tamanhos cacheados da anterior não valem.
+      _fileSizes.clear();
       if (mounted) {
         setState(() {
           _current = dir;
@@ -904,6 +950,7 @@ class _FolderBrowserPageState extends State<_FolderBrowserPage> {
     final current = _current;
     if (current == null) return;
     final roots = await _roots();
+    if (!mounted) return;
     if (roots.any((root) => root.path == current.path)) {
       // Na raiz de um volume: oferece os outros volumes, se houver.
       if (roots.length > 1 && mounted) {
@@ -1015,7 +1062,7 @@ class _FolderBrowserPageState extends State<_FolderBrowserPage> {
                           ),
                           subtitle: entity is File
                               ? FutureBuilder<int>(
-                                  future: entity.length(),
+                                  future: _sizeOf(entity),
                                   builder: (context, snapshot) => Text(
                                     snapshot.hasData
                                         ? formatBytes(snapshot.data!)

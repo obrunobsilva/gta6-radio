@@ -20,22 +20,35 @@ Future<void> main() async {
 
   // Player no handler (foreground service): home/menu sai do app e a
   // rádio segue tocando; reabrir não reinicia nada.
-  final handler = await AudioService.init(
-    builder: () => RadioAudioHandler(player),
-    config: const AudioServiceConfig(
-      androidNotificationChannelId: 'com.obrunobsilva.gta6radio.audio',
-      androidNotificationChannelName: 'GTA 6 Rádio',
-      // ongoing exige stopForegroundOnPause: true (assert do
-      // audio_service); pausado, a notificação pode ser dispensada.
-      androidNotificationOngoing: true,
-      androidStopForegroundOnPause: true,
-    ),
-  );
+  late final RadioAudioHandler handler;
+  try {
+    handler = await AudioService.init(
+      builder: () => RadioAudioHandler(player),
+      config: const AudioServiceConfig(
+        androidNotificationChannelId:
+            'com.obrunobsilva.gta6radio.audio',
+        androidNotificationChannelName: 'GTA 6 Rádio',
+        // ongoing exige stopForegroundOnPause: true (assert do
+        // audio_service); pausado, a notificação pode ser
+        // dispensada.
+        androidNotificationOngoing: true,
+        androidStopForegroundOnPause: true,
+      ),
+    );
+  } catch (_) {
+    // Sem foreground service a rádio ainda abre e toca com o
+    // app em primeiro plano, em vez de nem abrir.
+    handler = RadioAudioHandler(player);
+  }
 
-  final controller = RadioController(handler: handler, equalizer: equalizer);
+  final controller =
+      RadioController(handler: handler, equalizer: equalizer);
 
   // Tela cheia já na abertura, sem a barra piscar antes.
-  await aplicarTelaCheia();
+  // Falha aqui não pode impedir o app de abrir.
+  try {
+    await aplicarTelaCheia();
+  } catch (_) {}
 
   // UI primeiro, sintonia depois: abrir o app tocando a
   // primeira faixa enquanto a tela ainda infla o primeiro
@@ -43,11 +56,18 @@ Future<void> main() async {
   // estabilizar. A tela de carregamento cobre a espera.
   runApp(Gta6RadioApp(controller: controller));
   unawaited(() async {
-    await controller.init();
+    try {
+      await controller.init();
+    } catch (_) {
+      // Init quebrado no meio não prende o app no loading.
+      controller.finishLoading();
+    }
     // Android 13+: sem a permissão não há notificação de
     // mídia. Pedido só depois da primeira sintonia, para o
     // diálogo não competir com a abertura; negado, a rádio
     // toca sem notificação.
-    await Permission.notification.request();
+    try {
+      await Permission.notification.request();
+    } catch (_) {}
   }());
 }

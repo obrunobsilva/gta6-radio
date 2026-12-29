@@ -23,7 +23,10 @@ Duration? advancedPosition({
   required Duration elapsed,
   required Duration? duration,
 }) {
-  final advanced = positionWhenLeft + elapsed;
+  // Relógio do aparelho ajustado para trás gera elapsed
+  // negativo: a estação não volta no tempo por isso.
+  final safeElapsed = elapsed.isNegative ? Duration.zero : elapsed;
+  final advanced = positionWhenLeft + safeElapsed;
   if (duration != null && advanced >= duration) return null;
   return advanced;
 }

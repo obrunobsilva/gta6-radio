@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../../core/layout/responsive_layout.dart';
 import '../../../services/radio_controller.dart';
+import '../widgets/main_menu.dart';
 import '../widgets/radio_chrome.dart';
 
 /// Layouts da seção Rádio (o cabeçalho e o menu ficam na tela).
@@ -131,7 +132,12 @@ class WideRadioLayout extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 14),
-        NowPlaying(controller: controller),
+        // Reserva simétrica da largura do menu lateral: título
+        // longo não passa atrás dele, centro mantido.
+        NowPlaying(
+          controller: controller,
+          sideInset: mainMenuWidth(compact: false),
+        ),
         const Spacer(flex: 2),
         PlaybackControls(controller: controller),
         const SizedBox(height: 18),
@@ -231,6 +237,9 @@ class LandscapePhoneRadioLayout extends StatelessWidget {
           controller: controller,
           stationFontSize: 21,
           trackFontSize: 16,
+          // Idem tela larga: reserva do menu lateral dos dois
+          // lados, título centrado sem passar atrás do menu.
+          sideInset: mainMenuWidth(compact: true),
         ),
         const Spacer(flex: 2),
         PlaybackControls(

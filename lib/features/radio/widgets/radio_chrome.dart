@@ -11,7 +11,7 @@ import 'station_card.dart';
 /// Peças compartilhadas pelos layouts. Lógica no [RadioController];
 /// aqui só tamanho/posição.
 
-class RadioHeader extends StatelessWidget {
+class RadioHeader extends StatefulWidget {
   const RadioHeader({
     super.key,
     required this.controller,
@@ -26,17 +26,54 @@ class RadioHeader extends StatelessWidget {
   /// Celular em pé: título e logo menores, aviso em duas linhas.
   final bool portrait;
 
+  @override
+  State<RadioHeader> createState() => _RadioHeaderState();
+}
+
+class _RadioHeaderState extends State<RadioHeader> {
+  /// Configurações aberta ou abrindo: toque duplo na engrenagem
+  /// não empilha duas telas.
+  bool _settingsOpen = false;
+
+  RadioController get controller => widget.controller;
+  bool get compact => widget.compact;
+  bool get portrait => widget.portrait;
+
   bool get _hasMusic => controller.hasMusicPackage;
+
+  Future<void> _openSettings() async {
+    if (_settingsOpen) return;
+    _settingsOpen = true;
+    try {
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => SettingsScreen(controller: controller),
+        ),
+      );
+    } finally {
+      _settingsOpen = false;
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final stretchMessage = portrait && controller.errorMessage != null;
     final logoHeight = compact ? 48.0 : 80.0;
-    final gearSize = compact ? 40.0 : 60.0;
+    // Compacta 48dp: alvo de toque mínimo, sem passar da altura
+    // da logo (48) nem apertar o título em 360dp.
+    final gearSize = compact ? 48.0 : 60.0;
     // Logo do GTA VI (transparente) no topo, sem texto.
+    // cacheWidth proporcional ao tamanho na tela (teto: os
+    // 1280px do arquivo): multimídia fraca não decodifica a
+    // imagem inteira para mostrar 63dp.
+    final logoCacheWidth =
+        (logoHeight * 1280 / 972 * MediaQuery.devicePixelRatioOf(context))
+            .round()
+            .clamp(1, 1280);
     final logo = Image.asset(
       'assets/icon/gta_vi_logo.png',
       height: logoHeight,
+      cacheWidth: logoCacheWidth,
       fit: BoxFit.contain,
       errorBuilder: (_, __, ___) => SizedBox(
         // Mesma largura da logo (1280x972): o aviso não sai do centro.
@@ -82,23 +119,23 @@ class RadioHeader extends StatelessWidget {
         ],
       ],
     );
-    final gear = Material(
-      color: Colors.white,
-      borderRadius: BorderRadius.circular(4),
-      child: InkWell(
+    final gear = Semantics(
+      button: true,
+      label: 'Configurações',
+      child: Material(
+        color: Colors.white,
         borderRadius: BorderRadius.circular(4),
-        onTap: () => Navigator.of(context).push(
-          MaterialPageRoute<void>(
-            builder: (_) => SettingsScreen(controller: controller),
-          ),
-        ),
-        child: SizedBox(
-          width: gearSize,
-          height: gearSize,
-          child: Icon(
-            Icons.settings,
-            color: Colors.black87,
-            size: compact ? 24 : 32,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(4),
+          onTap: _openSettings,
+          child: SizedBox(
+            width: gearSize,
+            height: gearSize,
+            child: Icon(
+              Icons.settings,
+              color: Colors.black87,
+              size: compact ? 24 : 32,
+            ),
           ),
         ),
       ),
@@ -142,12 +179,28 @@ class RadioHeader extends StatelessWidget {
         2 * reserve;
     final messageBelow =
         controller.errorMessage != null && available < 140;
+    // Celular em pé com fonte grande do sistema: o bloco
+    // logo+título encolhe (scaleDown) em vez de estourar a
+    // linha em 360dp. Nos outros layouts segue como aprovado.
+    final leftBlock = portrait
+        ? Flexible(
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: left,
+            ),
+          )
+        : left;
     final row = Stack(
       alignment: Alignment.center,
       children: [
         Row(
           crossAxisAlignment: CrossAxisAlignment.center,
-          children: [left, const Spacer(), gear],
+          children: [
+            leftBlock,
+            if (!portrait) const Spacer(),
+            gear,
+          ],
         ),
         if (controller.errorMessage != null && !messageBelow)
           ConstrainedBox(
@@ -190,7 +243,9 @@ class RadioHeader extends StatelessWidget {
       textScaler: MediaQuery.textScalerOf(context),
       maxLines: 1,
     )..layout();
-    return painter.width;
+    final width = painter.width;
+    painter.dispose();
+    return width;
   }
 }
 
@@ -301,12 +356,26 @@ class StationCarousel extends StatelessWidget {
       onPageChanged: onPageChanged,
       itemBuilder: (context, page) {
         final station = stations[page];
-        return GestureDetector(
+        final trackCount = controller.trackCountOf(station.id);
+        // Mesmo padrão dos presets; o onTap vai no Semantics
+        // porque o GestureDetector não gera ação acessível, e o
+        // visual fica fora da árvore p/ não duplicar o rótulo.
+        return Semantics(
+          button: true,
+          selected: station.id == current?.id,
+          label: trackCount == 0
+              ? '${station.name}, sem músicas'
+              : station.name,
           onTap: () => onStationTap(page),
-          child: StationCard(
-            station: station,
-            selected: station.id == current?.id,
-            trackCount: controller.trackCountOf(station.id),
+          child: ExcludeSemantics(
+            child: GestureDetector(
+              onTap: () => onStationTap(page),
+              child: StationCard(
+                station: station,
+                selected: station.id == current?.id,
+                trackCount: trackCount,
+              ),
+            ),
           ),
         );
       },
@@ -321,12 +390,19 @@ class NowPlaying extends StatelessWidget {
     this.stationFontSize = 27,
     this.trackFontSize = 20,
     this.alignment = CrossAxisAlignment.center,
+    this.sideInset = 0,
   });
 
   final RadioController controller;
   final double stationFontSize;
   final double trackFontSize;
   final CrossAxisAlignment alignment;
+
+  /// Largura do menu lateral (layouts com menu na esquerda):
+  /// vira reserva igual dos dois lados, então título longo
+  /// encurta com reticências antes de passar atrás do menu e
+  /// o texto continua centrado na tela.
+  final double sideInset;
 
   @override
   Widget build(BuildContext context) {
@@ -336,7 +412,7 @@ class NowPlaying extends StatelessWidget {
         ? TextAlign.center
         : TextAlign.left;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
+      padding: EdgeInsets.symmetric(horizontal: 20 + sideInset),
       child: Column(
         crossAxisAlignment: alignment,
         mainAxisSize: MainAxisSize.min,
@@ -422,12 +498,14 @@ class PlaybackControls extends StatelessWidget {
         children: [
           _bigButton(
             icon: Icons.skip_previous,
+            label: 'Música anterior',
             size: skipSize,
             onPressed: controller.previous,
           ),
           SizedBox(width: spacing),
           _bigButton(
             icon: controller.isPlaying ? Icons.pause : Icons.play_arrow,
+            label: controller.isPlaying ? 'Pausar' : 'Tocar',
             size: playSize,
             filled: true,
             onPressed: controller.togglePlay,
@@ -435,6 +513,7 @@ class PlaybackControls extends StatelessWidget {
           SizedBox(width: spacing),
           _bigButton(
             icon: Icons.skip_next,
+            label: 'Próxima música',
             size: skipSize,
             onPressed: controller.next,
           ),
@@ -445,27 +524,33 @@ class PlaybackControls extends StatelessWidget {
 
   Widget _bigButton({
     required IconData icon,
+    required String label,
     required double size,
     required VoidCallback onPressed,
     bool filled = false,
   }) {
     // Referência: play/pause em quadrado branco, setas soltas.
-    return Material(
-      color: filled ? Colors.white : Colors.transparent,
-      borderRadius: BorderRadius.circular(4),
-      child: InkWell(
+    // Rótulo acessível no mesmo padrão dos presets.
+    return Semantics(
+      button: true,
+      label: label,
+      child: Material(
+        color: filled ? Colors.white : Colors.transparent,
         borderRadius: BorderRadius.circular(4),
-        onTap: onPressed,
-        child: SizedBox(
-          width: size,
-          height: size,
-          child: Icon(
-            icon,
-            color: filled ? Colors.black87 : Colors.white,
-            size: size * 0.58,
-            shadows: filled
-                ? null
-                : const [Shadow(color: Colors.black54, blurRadius: 8)],
+        child: InkWell(
+          borderRadius: BorderRadius.circular(4),
+          onTap: onPressed,
+          child: SizedBox(
+            width: size,
+            height: size,
+            child: Icon(
+              icon,
+              color: filled ? Colors.black87 : Colors.white,
+              size: size * 0.58,
+              shadows: filled
+                  ? null
+                  : const [Shadow(color: Colors.black54, blurRadius: 8)],
+            ),
           ),
         ),
       ),

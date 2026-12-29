@@ -236,11 +236,19 @@ class CustomEqualizerPanel extends StatelessWidget {
     );
   }
 
-  SliderThemeData _sliderTheme(BuildContext context) {
+  SliderThemeData _sliderTheme(
+    BuildContext context, {
+    required bool vertical,
+  }) {
     // Tela baixa (celular deitado): overlay menor para as 5
     // bandas caberem sem rolagem no Person.
     final short = MediaQuery.sizeOf(context).height < 500;
     return SliderTheme.of(context).copyWith(
+      // Vertical é o slider girado: o balãozinho do valor
+      // giraria junto e ficaria de lado. O valor já aparece
+      // fixo acima de cada banda.
+      showValueIndicator:
+          vertical ? ShowValueIndicator.never : null,
       activeTrackColor: Colors.white,
       inactiveTrackColor: Colors.white.withValues(alpha: 0.3),
       thumbColor: Colors.white,
@@ -259,12 +267,16 @@ class CustomEqualizerPanel extends StatelessWidget {
     );
   }
 
-  Widget _slider(BuildContext context, int band) {
+  Widget _slider(
+    BuildContext context,
+    int band, {
+    required bool vertical,
+  }) {
     final value = controller.settings.eqGainsDb[band]
         .clamp(kEqMinDb, kEqMaxDb)
         .toDouble();
     return SliderTheme(
-      data: _sliderTheme(context),
+      data: _sliderTheme(context, vertical: vertical),
       child: Slider(
         value: value,
         min: kEqMinDb,
@@ -309,16 +321,24 @@ class CustomEqualizerPanel extends StatelessWidget {
                   ),
                 ),
               ),
-              Expanded(child: _slider(context, i)),
+              Expanded(child: _slider(context, i, vertical: false)),
               SizedBox(
                 width: 56,
-                child: Text(
-                  _valueLabel(i),
-                  textAlign: TextAlign.right,
-                  style: const TextStyle(
-                    fontFamily: _font,
-                    fontSize: 16,
-                    color: Colors.white70,
+                // "-10 dB" numa linha só: encolhe se a fonte do
+                // sistema for grande, nunca quebra em duas.
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    _valueLabel(i),
+                    textAlign: TextAlign.right,
+                    maxLines: 1,
+                    softWrap: false,
+                    style: const TextStyle(
+                      fontFamily: _font,
+                      fontSize: 16,
+                      color: Colors.white70,
+                    ),
                   ),
                 ),
               ),
@@ -340,13 +360,19 @@ class CustomEqualizerPanel extends StatelessWidget {
               Expanded(
                 child: Column(
                   children: [
-                    Text(
-                      _valueLabel(i),
-                      maxLines: 1,
-                      style: const TextStyle(
-                        fontFamily: _font,
-                        fontSize: 16,
-                        color: Colors.white70,
+                    // "-10 dB" numa linha só, encolhendo se
+                    // faltar largura na coluna da banda.
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text(
+                        _valueLabel(i),
+                        maxLines: 1,
+                        softWrap: false,
+                        style: const TextStyle(
+                          fontFamily: _font,
+                          fontSize: 16,
+                          color: Colors.white70,
+                        ),
                       ),
                     ),
                     const SizedBox(height: 8),
@@ -357,7 +383,7 @@ class CustomEqualizerPanel extends StatelessWidget {
                           // Girado -90°: arrastar para cima aumenta.
                           child: RotatedBox(
                             quarterTurns: 3,
-                            child: _slider(context, i),
+                            child: _slider(context, i, vertical: true),
                           ),
                         ),
                       ),

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
@@ -8,7 +9,19 @@ import 'package:gta6_radio/data/package_source.dart';
 import 'package:gta6_radio/data/tar_reader.dart';
 import 'package:path/path.dart' as p;
 
-/// ZIP stored mínimo (CRC zerado: o leitor não confere CRC).
+/// CRC32 bit a bit, independente da tabela do leitor.
+int crc32Of(List<int> bytes) {
+  var crc = 0xFFFFFFFF;
+  for (final byte in bytes) {
+    crc ^= byte;
+    for (var k = 0; k < 8; k++) {
+      crc = (crc & 1) != 0 ? 0xEDB88320 ^ (crc >> 1) : crc >> 1;
+    }
+  }
+  return crc ^ 0xFFFFFFFF;
+}
+
+/// ZIP stored mínimo, com CRC32 de verdade (o leitor confere).
 List<int> buildStoredZip(Map<String, List<int>> files) {
   final out = BytesBuilder();
   final central = BytesBuilder();
@@ -18,6 +31,7 @@ List<int> buildStoredZip(Map<String, List<int>> files) {
     final local = ByteData(30)
       ..setUint32(0, 0x04034b50, Endian.little)
       ..setUint16(4, 20, Endian.little)
+      ..setUint32(14, crc32Of(entry.value), Endian.little)
       ..setUint32(18, entry.value.length, Endian.little)
       ..setUint32(22, entry.value.length, Endian.little)
       ..setUint16(26, name.length, Endian.little);
@@ -29,6 +43,7 @@ List<int> buildStoredZip(Map<String, List<int>> files) {
       ..setUint32(0, 0x02014b50, Endian.little)
       ..setUint16(4, 20, Endian.little)
       ..setUint16(6, 20, Endian.little)
+      ..setUint32(16, crc32Of(entry.value), Endian.little)
       ..setUint32(20, entry.value.length, Endian.little)
       ..setUint32(24, entry.value.length, Endian.little)
       ..setUint16(28, name.length, Endian.little)
@@ -248,6 +263,148 @@ void main() {
     await importer.removeInternal();
     expect(await importer.internalSize(), isNull);
   });
+
+  test('música de 0 byte recusa o pacote e mantém o anterior',
+      () async {
+    final importer = PackageImporter(
+      baseDirOverride: baseDir,
+      freeBytesProvider: () async => 10 * 1024 * 1024 * 1024,
+    );
+    final good = await writeSource('bom.zip', zipBytes);
+    await importer.importPackage(good, stationIds: stations);
+    final broken = await writeSource(
+      'quebrado.tar',
+      buildTar({
+        'flash-fm/Vazia - Faixa.mp3': const [],
+        'vcrr/Outra - Faixa.mp3': List.filled(1024, 9),
+      }),
+    );
+    await expectLater(
+      importer.importPackage(broken, stationIds: stations),
+      throwsA(
+        isA<FormatException>().having(
+          (e) => e.message,
+          'message',
+          contains('0 byte'),
+        ),
+      ),
+    );
+    // Biblioteca boa continua valendo.
+    expect(await importer.internalSize(), 2048 + 1024);
+  });
+
+  test('dedupe por caminho normalizado e lixo do macOS fora',
+      () async {
+    final importer = PackageImporter(
+      baseDirOverride: baseDir,
+      freeBytesProvider: () async => 10 * 1024 * 1024 * 1024,
+    );
+    final source = await writeSource(
+      'dup.tar',
+      buildTar({
+        'flash-fm/Artista - Musica.mp3': List.filled(100, 1),
+        // Mesma música, só muda maiúsculas: entra uma vez.
+        'FLASH-FM/artista - musica.mp3': List.filled(200, 2),
+        '__MACOSX/flash-fm/._Artista - Musica.mp3':
+            List.filled(50, 3),
+        'flash-fm/._Outra.mp3': List.filled(50, 4),
+        'vcrr/Outra - Faixa.mp3': List.filled(300, 5),
+      }),
+    );
+    final internal = await importer.importPackage(
+      source,
+      stationIds: stations,
+    );
+    expect(await importer.internalSize(), 100 + 300);
+    final kept = File(
+      p.join(internal.path, 'flash-fm', 'Artista - Musica.mp3'),
+    );
+    expect(await kept.length(), 100); // a primeira vence
+  });
+
+  test('limpa temp/backup antes de checar o espaço', () async {
+    final importer = PackageImporter(
+      baseDirOverride: baseDir,
+      freeBytesProvider: () async => 10 * 1024 * 1024 * 1024,
+    );
+    final good = await writeSource('bom.zip', zipBytes);
+    await importer.importPackage(good, stationIds: stations);
+    // Resto órfão ocupando espaço.
+    for (final name in ['musicas.importando', 'musicas.anterior']) {
+      final junk = File(p.join(baseDir.path, name, 'lixo.bin'));
+      await junk.create(recursive: true);
+      await junk.writeAsBytes(List.filled(4096, 0));
+    }
+    var cleanAtCheck = false;
+    final checking = PackageImporter(
+      baseDirOverride: baseDir,
+      freeBytesProvider: () async {
+        cleanAtCheck =
+            !Directory(p.join(baseDir.path, 'musicas.importando'))
+                    .existsSync() &&
+                !Directory(p.join(baseDir.path, 'musicas.anterior'))
+                    .existsSync();
+        return 10 * 1024 * 1024 * 1024;
+      },
+    );
+    await checking.importPackage(good, stationIds: stations);
+    expect(cleanAtCheck, isTrue);
+  });
+
+  test('segundo import concorrente é recusado; clean é no-op',
+      () async {
+    final importer = PackageImporter(
+      baseDirOverride: baseDir,
+      freeBytesProvider: () async => 10 * 1024 * 1024 * 1024,
+    );
+    final tarBytes = buildTar({
+      'flash-fm/Artista - Musica.mp3': List.filled(3000, 3),
+    });
+    final gate = Completer<void>();
+    final slow = _GatedSource(
+      Uint8List.fromList(tarBytes),
+      gate.future,
+    );
+    final first = importer.importPackageSource(
+      slow,
+      stationIds: stations,
+    );
+    // Trava ocupada: outro import e remoção são recusados,
+    // limpeza não apaga a extração em curso (no-op).
+    await expectLater(
+      importer.importPackageSource(
+        _MemorySource(Uint8List.fromList(tarBytes)),
+        stationIds: stations,
+      ),
+      throwsA(isA<FormatException>()),
+    );
+    await expectLater(
+      importer.removeInternal(),
+      throwsA(isA<FormatException>()),
+    );
+    await importer.cleanStaleTemp();
+    gate.complete();
+    final internal = await first;
+    expect(
+      await File(
+        p.join(internal.path, 'flash-fm', 'Artista - Musica.mp3'),
+      ).length(),
+      3000,
+    );
+    // Trava liberada no fim: remover volta a funcionar.
+    await importer.removeInternal();
+    expect(await importer.internalSize(), isNull);
+  });
+
+  test('ENOSPC é reconhecido pelo errno 28', () {
+    const error = FileSystemException(
+      'write failed',
+      '/tmp/x',
+      OSError('No space left on device', 28),
+    );
+    expect(isNoSpaceLeft(error), isTrue);
+    expect(isNoSpaceLeft(const FormatException('x')), isFalse);
+  });
 }
 
 class _MemorySource implements PackageSource {
@@ -270,4 +427,22 @@ class _MemorySource implements PackageSource {
 
   @override
   Future<void> close() async {}
+}
+
+/// Fonte que segura a primeira leitura até o teste liberar:
+/// mantém a importação "em curso" de forma determinística.
+class _GatedSource extends _MemorySource {
+  _GatedSource(super.bytes, this.gate);
+
+  final Future<void> gate;
+  bool _waited = false;
+
+  @override
+  Future<Uint8List> readAt(int offset, int count) async {
+    if (!_waited) {
+      _waited = true;
+      await gate;
+    }
+    return super.readAt(offset, count);
+  }
 }

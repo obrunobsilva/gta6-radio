@@ -35,6 +35,15 @@ class PackageImporter {
   /// anterior até a ativação.
   static const _marginBytes = 8 * 1024 * 1024;
 
+  /// Trava de exclusão mútua entre importação, limpeza de
+  /// resto e remoção. Estática porque cada tela cria seu
+  /// PackageImporter, mas as pastas são as mesmas: limpar ou
+  /// remover no meio de uma importação apagaria a extração em
+  /// curso (ou a oficial em troca). Quem chega com a trava
+  /// ocupada: importação/remoção são recusadas com erro claro,
+  /// limpeza vira no-op (é best-effort).
+  static bool _busy = false;
+
   Future<Directory> _baseDir() async {
     final override = _baseDirOverride;
     if (override != null) return override;
@@ -69,32 +78,55 @@ class PackageImporter {
   }
 
   /// Limpa resto de importação interrompida e recupera a pasta
-  /// oficial se o app fechou no meio da troca.
+  /// oficial se o app fechou no meio da troca. Com importação
+  /// em curso, é no-op: o resto é a extração acontecendo.
   Future<void> cleanStaleTemp() async {
+    if (_busy) return;
+    _busy = true;
     try {
-      final temp = await _tempDir();
-      if (await temp.exists()) await temp.delete(recursive: true);
-      final official = await internalDir();
-      final backup = await _backupDir();
-      if (await backup.exists()) {
-        if (await official.exists()) {
-          await backup.delete(recursive: true);
-        } else {
-          await backup.rename(official.path);
-        }
-      }
+      await _cleanStaleTempLocked();
     } catch (_) {
       // Best-effort: resto órfão não afeta a rádio.
+    } finally {
+      _busy = false;
+    }
+  }
+
+  /// Limpeza em si; quem chama já segura a trava. Backup sem
+  /// pasta oficial é a biblioteca boa (app fechou no meio da
+  /// troca): restaura em vez de apagar.
+  Future<void> _cleanStaleTempLocked() async {
+    final temp = await _tempDir();
+    if (await temp.exists()) await temp.delete(recursive: true);
+    final official = await internalDir();
+    final backup = await _backupDir();
+    if (await backup.exists()) {
+      if (await official.exists()) {
+        await backup.delete(recursive: true);
+      } else {
+        await backup.rename(official.path);
+      }
     }
   }
 
   Future<void> removeInternal() async {
-    for (final dir in [
-      await internalDir(),
-      await _tempDir(),
-      await _backupDir(),
-    ]) {
-      if (await dir.exists()) await dir.delete(recursive: true);
+    if (_busy) {
+      throw const FormatException(
+        'Há uma importação em andamento. Aguarde ela terminar '
+        'para remover as músicas do app.',
+      );
+    }
+    _busy = true;
+    try {
+      for (final dir in [
+        await internalDir(),
+        await _tempDir(),
+        await _backupDir(),
+      ]) {
+        if (await dir.exists()) await dir.delete(recursive: true);
+      }
+    } finally {
+      _busy = false;
     }
   }
 
@@ -122,6 +154,7 @@ class PackageImporter {
       throw const FormatException('Arquivo não encontrado ou vazio.');
     }
     final entries = <_DataEntry>[];
+    final seenPaths = <String>{};
     void consider(
       String name,
       int size,
@@ -129,6 +162,12 @@ class PackageImporter {
       Future<void> Function(File) extract,
     ) {
       if (!kAudioExtensions.contains(p.extension(name).toLowerCase())) {
+        return;
+      }
+      // Lixo do macOS (__MACOSX, ._Nome) não é música.
+      final parts = name.replaceAll('\\', '/').split('/');
+      if (parts.any((part) => part.toLowerCase() == '__macosx') ||
+          parts.last.startsWith('._')) {
         return;
       }
       final relative = _stationRelativePath(name, stationIds);
@@ -139,6 +178,21 @@ class PackageImporter {
           'TAR sem compressão — monte de novo com o script do kit.',
         );
       }
+      // Música de 0 byte é pacote incompleto/corrompido:
+      // recusar o pacote inteiro em vez de substituir a
+      // biblioteca boa por uma com faixa vazia.
+      if (size == 0) {
+        throw FormatException(
+          'O pacote tem uma música vazia (0 byte): '
+          '${p.basename(name)}. Ele está incompleto ou '
+          'corrompido — monte de novo com o script do kit.',
+        );
+      }
+      // Dedupe por caminho relativo normalizado: a mesma
+      // música repetida (ou só mudando maiúsculas) entra uma
+      // vez, a primeira.
+      final key = relative.replaceAll('\\', '/').toLowerCase();
+      if (!seenPaths.add(key)) return;
       entries.add(
         _DataEntry(relativePath: relative, size: size, extract: extract),
       );
@@ -160,6 +214,8 @@ class PackageImporter {
         });
       }
     }
+    // Sanidade mínima: pelo menos uma música válida, senão o
+    // pacote não substitui a biblioteca atual.
     if (entries.isEmpty) {
       throw const FormatException(
         'Nenhuma música de estação encontrada nesse arquivo. '
@@ -219,6 +275,47 @@ class PackageImporter {
     void Function(double progress)? onProgress,
     bool Function()? isCancelled,
   }) async {
+    // Trava checada e tomada antes de qualquer await: corpo
+    // de função async roda síncrono até o primeiro await,
+    // então dois imports simultâneos não passam juntos.
+    if (_busy) {
+      throw const FormatException(
+        'Já há uma importação em andamento. Aguarde ela '
+        'terminar para importar outro pacote.',
+      );
+    }
+    _busy = true;
+    try {
+      return await _importLocked(
+        source,
+        stationIds: stationIds,
+        onProgress: onProgress,
+        isCancelled: isCancelled,
+      );
+    } catch (error) {
+      // Disco cheio em qualquer etapa vira mensagem clara,
+      // não FileSystemException com errno cru.
+      if (isNoSpaceLeft(error)) {
+        throw const FormatException(noSpaceLeftMessage);
+      }
+      rethrow;
+    } finally {
+      _busy = false;
+    }
+  }
+
+  Future<Directory> _importLocked(
+    PackageSource source, {
+    required Set<String> stationIds,
+    void Function(double progress)? onProgress,
+    bool Function()? isCancelled,
+  }) async {
+    // Resto de importação anterior sai ANTES da checagem de
+    // espaço: temp/backup órfãos ocupam justamente o espaço
+    // que a checagem diria faltar. Backup sem oficial é
+    // restaurado (biblioteca boa), não apagado.
+    await _cleanStaleTempLocked();
+
     // Valida antes de extrair ~4 GB à toa.
     final entries = await _readEntries(source, stationIds);
     final total = entries.fold<int>(0, (sum, entry) => sum + entry.size);

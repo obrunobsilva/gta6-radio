@@ -30,6 +30,13 @@ class EqualizerService {
   bool _enabled = false;
   bool _retrying = false;
 
+  /// Geração que o retry em curso deve reaplicar. Ajuste novo
+  /// durante a espera só troca este alvo: antes, o retry novo
+  /// era descartado porque já havia um dormindo, e o antigo
+  /// acordava, via geração trocada e desistia — ninguém
+  /// reaplicava o ajuste atual.
+  int? _retryGeneration;
+
   /// Aplicações são serializadas e só a mais recente vale.
   /// Antes, cada tick do slider disparava um applyGains sem
   /// esperar o anterior: os loops de setGain se intercalavam
@@ -47,6 +54,11 @@ class EqualizerService {
 
   bool? _desiredVolumeGain;
   bool? _appliedVolumeGain;
+
+  /// Ganho serializado igual aos ganhos do EQ: toggle rápido
+  /// não pode ter aplicação antiga pousando depois da nova.
+  int _volumeGainGeneration = 0;
+  Future<void> _volumeGainChain = Future<void>.value();
 
   /// Primeira aplicação, antes do play da primeira faixa.
   /// Sem retry em segundo plano: se os parâmetros ainda não
@@ -82,34 +94,59 @@ class EqualizerService {
       return true;
     }
     _desiredVolumeGain = enabled;
-    if (await _tryApplyVolumeGain(enabled)) return true;
+    final generation = ++_volumeGainGeneration;
+    if (await _enqueueVolumeGain(enabled, generation)) {
+      return true;
+    }
     if (!retry) return false;
     unawaited(() async {
       for (final delay in const [2, 4, 8, 15, 30]) {
         await Future<void>.delayed(Duration(seconds: delay));
         // Switch mexeu de novo: a tentativa antiga não
         // pode desfazer o ajuste mais novo.
-        if (_desiredVolumeGain != enabled) return;
-        if (await _tryApplyVolumeGain(enabled)) return;
+        if (generation != _volumeGainGeneration ||
+            _desiredVolumeGain != enabled) {
+          return;
+        }
+        if (await _enqueueVolumeGain(enabled, generation)) {
+          return;
+        }
       }
     }());
     return false;
   }
 
-  Future<bool> _tryApplyVolumeGain(bool enabled) async {
+  /// Enfileira a aplicação do ganho: uma de cada vez, e só a
+  /// geração mais recente encosta no efeito.
+  Future<bool> _enqueueVolumeGain(bool enabled, int generation) {
+    var applied = false;
+    _volumeGainChain = _volumeGainChain.then((_) async {
+      if (generation != _volumeGainGeneration) return;
+      applied = await _tryApplyVolumeGain(enabled, generation);
+    });
+    return _volumeGainChain.then((_) => applied);
+  }
+
+  Future<bool> _tryApplyVolumeGain(
+    bool enabled,
+    int generation,
+  ) async {
     try {
       await loudnessEnhancer
           .setTargetGain(enabled ? kVolumeGainDb : 0)
           .timeout(const Duration(seconds: 1));
+      if (generation != _volumeGainGeneration) return false;
       await loudnessEnhancer
           .setEnabled(enabled)
           .timeout(const Duration(seconds: 1));
     } catch (_) {
       return false;
     }
-    if (_desiredVolumeGain == enabled) {
-      _appliedVolumeGain = enabled;
+    if (generation != _volumeGainGeneration ||
+        _desiredVolumeGain != enabled) {
+      return false;
     }
+    _appliedVolumeGain = enabled;
     return true;
   }
 
@@ -207,7 +244,7 @@ class EqualizerService {
       await Future.wait([
         for (var i = 0; i < bands.length; i++)
           bands[i].setGain(targetGain(i)),
-      ]);
+      ]).timeout(const Duration(seconds: 1));
     } catch (_) {
       return false;
     }
@@ -218,17 +255,53 @@ class EqualizerService {
   }
 
   void _scheduleRetry(int generation) {
+    // Já há retry dormindo: só troca o alvo dele para a
+    // geração atual, em vez de descartar este pedido.
+    _retryGeneration = generation;
     if (_retrying) return;
     _retrying = true;
     unawaited(() async {
-      for (final delay in const [2, 4, 8, 15, 30]) {
-        await Future<void>.delayed(Duration(seconds: delay));
-        // Ajuste mais novo já entrou na fila: ele se aplica
-        // sozinho, a tentativa antiga não mexe mais no som.
-        if (generation != _applyGeneration) break;
-        if (await _tryApply(generation)) break;
+      const delays = [2, 4, 8, 15, 30];
+      var attempt = 0;
+      int? lastTarget;
+      while (attempt < delays.length) {
+        await Future<void>.delayed(
+          Duration(seconds: delays[attempt]),
+        );
+        final target = _retryGeneration;
+        if (target == null) break;
+        lastTarget = target;
+        if (target != _applyGeneration) {
+          // Aplicação mais nova assumiu sem pedir retry (ex.:
+          // init da primeira faixa): ela decide sozinha, sem
+          // retry em segundo plano no meio da música. Se ela
+          // pedir retry ao falhar, agenda um novo.
+          _retryGeneration = null;
+          break;
+        }
+        if (await _tryApply(target)) {
+          if (_retryGeneration == target) {
+            _retryGeneration = null;
+          }
+          break;
+        }
+        // Pedido novo chegou durante a tentativa: recomeça a
+        // contagem para ele, sem ficar órfão.
+        if (_retryGeneration != target) {
+          attempt = 0;
+          continue;
+        }
+        attempt++;
       }
       _retrying = false;
+      // Pedido que chegou bem no encerramento rearma o retry;
+      // alvo que esgotou as tentativas não recomeça sozinho.
+      final pending = _retryGeneration;
+      if (pending != null && pending != lastTarget) {
+        _scheduleRetry(pending);
+      } else if (pending != null) {
+        _retryGeneration = null;
+      }
     }());
   }
 }

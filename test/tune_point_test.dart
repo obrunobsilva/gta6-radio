@@ -53,6 +53,16 @@ void main() {
       expect(advanced, const Duration(minutes: 1, seconds: 45));
     });
 
+    test('elapsed negativo (relógio ajustado) não volta no tempo',
+        () {
+      final advanced = advancedPosition(
+        positionWhenLeft: const Duration(minutes: 1),
+        elapsed: const Duration(minutes: -5),
+        duration: const Duration(minutes: 4),
+      );
+      expect(advanced, const Duration(minutes: 1));
+    });
+
     test('passou do fim: retorna null para sortear a próxima', () {
       final advanced = advancedPosition(
         positionWhenLeft: const Duration(minutes: 3, seconds: 50),

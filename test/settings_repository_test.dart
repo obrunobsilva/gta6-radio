@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gta6_radio/data/settings_repository.dart';
 import 'package:gta6_radio/domain/models/app_settings.dart';
@@ -221,5 +222,99 @@ void main() {
     final settings = await repo.load();
     expect(settings.eqPreset, 'Carro');
     expect(settings.eqCustomGainsDb, [4, 2, 0, 1, 3]);
+  });
+
+  test('tipo errado numa chave não derruba o load', () async {
+    SharedPreferences.setMockInitialValues({
+      'source_type': 42,
+      'source_path': true,
+      'eq_preset': 123,
+      'eq_gains_db': 'não é lista',
+      'disabled_stations': 'flash-fm',
+      'last_station_id': 7,
+      'tuning_noise_enabled': 'sim',
+      'volume_gain_enabled': 'não',
+    });
+    final settings = await SettingsRepository().load();
+    expect(settings.sourceType, MusicSourceType.zipFile);
+    expect(settings.sourcePath, '');
+    expect(settings.eqPreset, 'Padrão');
+    expect(settings.eqGainsDb, [0, 0, 0, 0, 0]);
+    expect(settings.disabledStationIds, isEmpty);
+    expect(settings.lastStationId, isNull);
+    expect(settings.tuningNoiseEnabled, isTrue);
+    expect(settings.volumeGainEnabled, isTrue);
+  });
+
+  test('ganhos NaN/infinito salvos viram 0, resto clamp', () async {
+    SharedPreferences.setMockInitialValues({
+      'eq_preset': 'Personalizado',
+      'eq_gains_db': ['NaN', 'Infinity', '-Infinity', '20', '-20'],
+    });
+    final settings = await SettingsRepository().load();
+    expect(settings.eqGainsDb, [0, 0, 0, 10, -10]);
+    expect(settings.eqCustomGainsDb, [0, 0, 0, 10, -10]);
+  });
+
+  test('headroom ignora NaN e banda custom valida/clampa', () {
+    expect(
+      eqGainsWithHeadroom([double.nan, 5, 0, 0, 0]),
+      [-3.5, 1.5, -3.5, -3.5, -3.5],
+    );
+    const settings = AppSettings(eqGainsDb: [0, 0, 0, 0, 0]);
+    // Banda fora da lista ou valor não finito: não mexe.
+    expect(settingsWithCustomEqBand(settings, 5, 3), same(settings));
+    expect(settingsWithCustomEqBand(settings, -1, 3), same(settings));
+    expect(
+      settingsWithCustomEqBand(settings, 0, double.nan),
+      same(settings),
+    );
+    // Valor fora da faixa clamp em ±10 dB.
+    expect(
+      settingsWithCustomEqBand(settings, 0, 99).eqGainsDb.first,
+      10,
+    );
+    expect(
+      settingsWithCustomEqBand(settings, 0, -99).eqGainsDb.first,
+      -10,
+    );
+  });
+
+  test('saves concorrentes serializam, último vence inteiro',
+      () async {
+    SharedPreferences.setMockInitialValues({});
+    final first = SettingsRepository().save(
+      const AppSettings(eqPreset: 'Rock', tuningNoiseEnabled: false),
+    );
+    final second = SettingsRepository().save(
+      const AppSettings(eqPreset: 'Jazz', tuningNoiseEnabled: true),
+    );
+    await Future.wait([first, second]);
+    final settings = await SettingsRepository().load();
+    expect(settings.eqPreset, 'Jazz');
+    expect(settings.tuningNoiseEnabled, isTrue);
+  });
+
+  test('sourcePath internal é derivado, não o absoluto salvo',
+      () async {
+    const channel = MethodChannel('plugins.flutter.io/path_provider');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'getApplicationSupportDirectory') {
+        return '/suporte';
+      }
+      return null;
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(channel, null);
+    });
+    SharedPreferences.setMockInitialValues({
+      'source_type': 'internal',
+      'source_path': '/caminho/velho/pacote/musicas',
+    });
+    final settings = await SettingsRepository().load();
+    expect(settings.sourceType, MusicSourceType.internal);
+    expect(settings.sourcePath, '/suporte/pacote/musicas');
   });
 }

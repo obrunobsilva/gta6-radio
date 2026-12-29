@@ -5,7 +5,19 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gta6_radio/data/zip_stored_reader.dart';
 
-/// ZIP stored mínimo em memória (leitor não valida CRC).
+/// CRC32 bit a bit, independente da tabela do leitor.
+int crc32Of(List<int> bytes) {
+  var crc = 0xFFFFFFFF;
+  for (final byte in bytes) {
+    crc ^= byte;
+    for (var k = 0; k < 8; k++) {
+      crc = (crc & 1) != 0 ? 0xEDB88320 ^ (crc >> 1) : crc >> 1;
+    }
+  }
+  return crc ^ 0xFFFFFFFF;
+}
+
+/// ZIP stored mínimo em memória, com CRC32 de verdade.
 Uint8List buildStoredZip(Map<String, List<int>> files) {
   final out = BytesBuilder();
   final central = BytesBuilder();
@@ -16,6 +28,7 @@ Uint8List buildStoredZip(Map<String, List<int>> files) {
     local.setUint32(0, 0x04034b50, Endian.little);
     local.setUint16(4, 20, Endian.little);
     local.setUint16(8, 0, Endian.little); // stored
+    local.setUint32(14, crc32Of(entry.value), Endian.little);
     local.setUint32(18, entry.value.length, Endian.little);
     local.setUint32(22, entry.value.length, Endian.little);
     local.setUint16(26, name.length, Endian.little);
@@ -26,6 +39,7 @@ Uint8List buildStoredZip(Map<String, List<int>> files) {
     final header = ByteData(46);
     header.setUint32(0, 0x02014b50, Endian.little);
     header.setUint16(10, 0, Endian.little); // stored
+    header.setUint32(16, crc32Of(entry.value), Endian.little);
     header.setUint32(20, entry.value.length, Endian.little);
     header.setUint32(24, entry.value.length, Endian.little);
     header.setUint16(28, name.length, Endian.little);
@@ -107,6 +121,148 @@ void main() {
           entries.first,
           File('${tempDir.path}/x.mp3'),
         ),
+        throwsFormatException,
+      );
+    });
+
+    test('CRC errado na extração é erro, não música corrompida',
+        () async {
+      final song = List<int>.generate(5000, (i) => i % 251);
+      final bytes = buildStoredZip({'flash-fm/A.mp3': song});
+      // Corrompe um byte dos dados sem mexer no índice.
+      bytes[30 + 'flash-fm/A.mp3'.length + 100] ^= 0xFF;
+      final zipFile = File('${tempDir.path}/radios.zip');
+      await zipFile.writeAsBytes(bytes);
+      final reader = ZipStoredReader(zipFile);
+      final entries = await reader.entries();
+      final destination = File('${tempDir.path}/x.mp3');
+      await expectLater(
+        reader.extractEntry(entries.first, destination),
+        throwsFormatException,
+      );
+      // Extração corrompida não fica para trás.
+      expect(await destination.exists(), isFalse);
+    });
+
+    test('assinatura central errada não vira lista parcial',
+        () async {
+      final bytes = buildStoredZip({
+        'flash-fm/A.mp3': [1, 2, 3],
+        'vcrr/B.mp3': [4, 5, 6],
+      });
+      final data = ByteData.sublistView(bytes);
+      final centralSize = data.getUint32(bytes.length - 22 + 12,
+          Endian.little);
+      final centralStart = bytes.length - 22 - centralSize;
+      final secondCentral =
+          centralStart + 46 + 'flash-fm/A.mp3'.length;
+      data.setUint32(secondCentral, 0xDEADBEEF, Endian.little);
+      final zipFile = File('${tempDir.path}/radios.zip');
+      await zipFile.writeAsBytes(bytes);
+      await expectLater(
+        ZipStoredReader(zipFile).entries(),
+        throwsFormatException,
+      );
+    });
+
+    test('totalEntries maior que o parseado é erro', () async {
+      // Nomes longos para a coerência (46 bytes/entrada) não
+      // ser quem barra: quem barra é parseadas != total.
+      final longName = 'flash-fm/${'A' * 60}.mp3';
+      final bytes = buildStoredZip({
+        longName: [1, 2, 3],
+        'vcrr/${'B' * 60}.mp3': [4, 5, 6],
+      });
+      final data = ByteData.sublistView(bytes);
+      data.setUint16(bytes.length - 22 + 8, 3, Endian.little);
+      data.setUint16(bytes.length - 22 + 10, 3, Endian.little);
+      final zipFile = File('${tempDir.path}/radios.zip');
+      await zipFile.writeAsBytes(bytes);
+      await expectLater(
+        ZipStoredReader(zipFile).entries(),
+        throwsFormatException,
+      );
+    });
+
+    test('EOCD com commentLength mentiroso é recusado', () async {
+      final bytes = buildStoredZip({
+        'flash-fm/A.mp3': [1, 2, 3],
+      });
+      final data = ByteData.sublistView(bytes);
+      // Declara comentário de 5 bytes que não existe.
+      data.setUint16(bytes.length - 22 + 20, 5, Endian.little);
+      final zipFile = File('${tempDir.path}/radios.zip');
+      await zipFile.writeAsBytes(bytes);
+      await expectLater(
+        ZipStoredReader(zipFile).entries(),
+        throwsFormatException,
+      );
+    });
+
+    test('EOCD com comentário de verdade continua válido',
+        () async {
+      final base = buildStoredZip({
+        'flash-fm/A.mp3': [1, 2, 3],
+      });
+      final comment = utf8.encode('oi');
+      final bytes = Uint8List.fromList([...base, ...comment]);
+      final data = ByteData.sublistView(bytes);
+      data.setUint16(
+        base.length - 22 + 20,
+        comment.length,
+        Endian.little,
+      );
+      final zipFile = File('${tempDir.path}/radios.zip');
+      await zipFile.writeAsBytes(bytes);
+      final entries = await ZipStoredReader(zipFile).entries();
+      expect(entries.single.name, 'flash-fm/A.mp3');
+    });
+
+    test('diretório central gigante é recusado sem ler tudo',
+        () async {
+      final bytes = buildStoredZip({
+        'flash-fm/A.mp3': [1, 2, 3],
+      });
+      final data = ByteData.sublistView(bytes);
+      data.setUint32(
+        bytes.length - 22 + 12,
+        100 * 1024 * 1024,
+        Endian.little,
+      );
+      final zipFile = File('${tempDir.path}/radios.zip');
+      await zipFile.writeAsBytes(bytes);
+      await expectLater(
+        ZipStoredReader(zipFile).entries(),
+        throwsFormatException,
+      );
+    });
+
+    test('extra ZIP64 truncado vira FormatException', () async {
+      final base = buildStoredZip({
+        'flash-fm/A.mp3': [1, 2, 3],
+      });
+      // Insere extra ZIP64 curto demais antes do EOCD e marca
+      // o tamanho comprimido como sentinela ZIP64.
+      final extra = ByteData(8)
+        ..setUint16(0, 0x0001, Endian.little)
+        ..setUint16(2, 4, Endian.little); // só 4 dos 8 bytes
+      final bytes = Uint8List.fromList([
+        ...base.sublist(0, base.length - 22),
+        ...extra.buffer.asUint8List(),
+        ...base.sublist(base.length - 22),
+      ]);
+      final data = ByteData.sublistView(bytes);
+      final centralStart =
+          bytes.length - 22 - 8 - 46 - 'flash-fm/A.mp3'.length;
+      data.setUint32(centralStart + 20, 0xFFFFFFFF, Endian.little);
+      data.setUint16(centralStart + 30, 8, Endian.little);
+      final eocdStart = bytes.length - 22;
+      final centralSize = data.getUint32(eocdStart + 12, Endian.little);
+      data.setUint32(eocdStart + 12, centralSize + 8, Endian.little);
+      final zipFile = File('${tempDir.path}/radios.zip');
+      await zipFile.writeAsBytes(bytes);
+      await expectLater(
+        ZipStoredReader(zipFile).entries(),
         throwsFormatException,
       );
     });

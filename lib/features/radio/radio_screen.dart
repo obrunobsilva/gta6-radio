@@ -154,9 +154,19 @@ class _RadioScreenState extends State<RadioScreen> {
   }
 
   void _onStationTap(int page) {
-    if (page == _page) return;
     final stations = controller.visibleStations;
     if (page < 0 || page >= stations.length) return;
+    // Só ignora o toque na estação que está tocando. Se a atual
+    // foi desligada nas configurações, ela sai da fileira e o
+    // cartão centrado passa a ser outra estação: tocar nele tem
+    // que sintonizar, senão a fileira trava na página reancorada.
+    if (stations[page].id == controller.currentStation?.id) return;
+    if (page == _page) {
+      // Já centrada: não há rolagem nem assento, sintoniza direto
+      // (sem _tapScrolling nem chiado de arrasto sem fim).
+      unawaited(controller.tune(stations[page]));
+      return;
+    }
     _tapScrolling = true;
     if (!controller.settings.tuningNoiseEnabled) {
       // Sem chiado não há pré-carga (cortaria a música tocando):
@@ -401,7 +411,12 @@ class _RadioScreenState extends State<RadioScreen> {
                       ignoring: section != _section,
                       child: ExcludeSemantics(
                         excluding: section != _section,
-                        child: contentFor(section),
+                        // Fora do foco também: teclado/controle não
+                        // alcança controle de seção invisível.
+                        child: ExcludeFocus(
+                          excluding: section != _section,
+                          child: contentFor(section),
+                        ),
                       ),
                     ),
                   ),

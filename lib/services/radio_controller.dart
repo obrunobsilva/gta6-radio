@@ -7,6 +7,7 @@ import 'package:just_audio/just_audio.dart';
 import '../core/utils/shuffle_bag.dart';
 import '../core/utils/tune_point.dart';
 import '../data/music_library.dart';
+import '../data/package_importer.dart';
 import '../data/settings_repository.dart';
 import '../data/stations_catalog.dart';
 import '../domain/models/app_settings.dart';
@@ -109,7 +110,7 @@ class RadioController extends ChangeNotifier {
   /// numa rádio de verdade.
   Timer? _queueNextTimer;
   ConcatenatingAudioSource? _queue;
-  final List<TrackRef> _queueTracks = [];
+  List<TrackRef> _queueTracks = [];
   TrackRef? _queuedNext;
   int _queueGeneration = 0;
 
@@ -128,6 +129,12 @@ class RadioController extends ChangeNotifier {
   /// Fade de entrada/saída no play/pause: retomar cortando seco
   /// fazia clique/falha quando o efeito reengatava na sessão.
   int _fadeGeneration = 0;
+
+  /// Pausa pedida pelo usuário (tela ou sistema): sintonia,
+  /// assento, próxima/anterior e fim de faixa não dão autoplay
+  /// por cima dela. Só o play do usuário limpa. Abertura começa
+  /// falsa, então o autoTune toca como sempre.
+  bool _userPausedIntent = false;
 
   Station? _dragOriginStation;
   TrackRef? _dragOriginTrack;
@@ -176,7 +183,10 @@ class RadioController extends ChangeNotifier {
     handler.onPauseRequest = pauseWithFade;
     _playingSub = player.playingStream.listen((_) => notifyListeners());
     _stateSub = player.processingStateStream.listen((state) {
-      if (state == ProcessingState.completed && !_dragTuning) {
+      if (state == ProcessingState.completed &&
+          !_dragTuning &&
+          !_loadingTrack &&
+          !_userPausedIntent) {
         // Fim da música: próxima do loop, do começo. Durante o
         // arrasto quem decide é o assento da fileira.
         unawaited(_advance(fromStart: true));
@@ -204,17 +214,43 @@ class RadioController extends ChangeNotifier {
       onError: _onPlayerError,
     );
 
+    // Resto de importação interrompida sai antes da varredura:
+    // sem isso a pasta temporária órfã ficava para sempre e uma
+    // troca interrompida no meio não se recuperava na abertura.
+    try {
+      await PackageImporter().cleanStaleTemp();
+    } catch (_) {
+      // Best-effort: resto órfão não impede a rádio de abrir.
+    }
     await rescan(autoTune: true);
+    loading = false;
+    notifyListeners();
+  }
+
+  /// Libera a tela de carregamento se o init falhar no meio:
+  /// erro na abertura não pode prender o app no loading.
+  void finishLoading() {
     loading = false;
     notifyListeners();
   }
 
   /// (Re)varre o pacote; [autoTune] sintoniza ao abrir o app.
   Future<void> rescan({bool autoTune = false}) async {
+    _queueNextTimer?.cancel();
+    // Carregamento em curso é da biblioteca antiga: invalida
+    // para ele não pousar depois da varredura nova.
+    _generation++;
+    if (_dragTuning) {
+      _clearDrag();
+      unawaited(_noise.stop());
+    }
     _preload = null;
     _preloadGeneration++;
     _clearQueue();
     errorMessage = null;
+    // Fecha a fonte da biblioteca anterior: sem isso cada rescan
+    // vazava um descritor de arquivo do pacote externo.
+    await library?.close();
     library = MusicLibrary(
       settings: settings,
       stationIds: kStations.map((s) => s.id).toSet(),
@@ -223,6 +259,16 @@ class RadioController extends ChangeNotifier {
       await library!.scan();
     } catch (e) {
       errorMessage = _friendlyError(e);
+      // Scan falhou: fila já foi limpa, então faixa atual e
+      // player param junto — senão a música antiga seguia
+      // tocando fora da fila e o fim dela caía no vazio.
+      library = null;
+      currentTrack = null;
+      _bags.clear();
+      _memory.clear();
+      _history.clear();
+      unawaited(_noise.stop());
+      unawaited(player.stop());
       // Sem pacote válido a fileira continua com uma estação
       // selecionada (moldura visível), não fica órfã.
       if (currentStation == null ||
@@ -234,6 +280,7 @@ class RadioController extends ChangeNotifier {
     }
     _bags.clear();
     _memory.clear();
+    _history.clear();
     if (autoTune) {
       final wanted = stationById(settings.lastStationId ?? '');
       final wantedVisible = wanted != null &&
@@ -305,13 +352,18 @@ class RadioController extends ChangeNotifier {
       unawaited(_noise.init());
       return;
     }
+    // Timer do gapless não pode enfileirar no meio do arrasto:
+    // ele pegaria a estação antiga (ou a nova, ainda sem
+    // assento) e a fila ficava de outra estação.
+    _queueNextTimer?.cancel();
     _dragTuning = true;
     _cancelFade();
     _dragOriginStation = currentStation;
     _dragOriginTrack = currentTrack;
     // Chiado tocando = música estava entrando (sintonia anterior
     // interrompida pelo arrasto), não pausa do usuário.
-    _dragWasPlaying = player.playing || _noise.looping;
+    _dragWasPlaying =
+        !_userPausedIntent && (player.playing || _noise.looping);
     _dragOriginPosition = player.position;
     _dragOriginDuration = player.duration;
     _dragStartedAt = DateTime.now();
@@ -362,7 +414,11 @@ class RadioController extends ChangeNotifier {
   }) async {
     bool stale() => generation != _preloadGeneration;
     try {
-      final path = await library!.playablePath(track);
+      // Tetos: extração/fonte travadas viram falha da
+      // pré-carga, não chiado em loop esperando para sempre.
+      final path = await library!
+          .playablePath(track)
+          .timeout(const Duration(seconds: 15));
       if (stale()) return false;
       // Fila de uma faixa: no assento dá para enfileirar a
       // próxima atrás dela e a transição seguinte já é gapless.
@@ -370,15 +426,12 @@ class RadioController extends ChangeNotifier {
         children: [AudioSource.file(path)],
       );
       _queue = queue;
-      _queueTracks
-        ..clear()
-        ..add(track);
+      _queueTracks = [track];
       _queuedNext = null;
       _queueGeneration++;
-      final duration = await player.setAudioSource(
-        queue,
-        initialPosition: startAt,
-      );
+      final duration = await player
+          .setAudioSource(queue, initialPosition: startAt)
+          .timeout(const Duration(seconds: 10));
       onDuration(duration);
       if (stale()) return false;
       var position = startAt ?? Duration.zero;
@@ -386,7 +439,11 @@ class RadioController extends ChangeNotifier {
         // Ponto aleatório precisa da duração: seek ainda no
         // arrasto, não no assento.
         position = randomTunePoint(duration ?? Duration.zero);
-        if (position > Duration.zero) await player.seek(position);
+        if (position > Duration.zero) {
+          await player
+              .seek(position)
+              .timeout(const Duration(seconds: 10));
+        }
       }
       // Pronta de verdade só com buffer depois do seek: dar
       // play() com o buffer ainda enchendo gerava pipocadinhas
@@ -396,6 +453,44 @@ class RadioController extends ChangeNotifier {
     } catch (_) {
       // Pré-carga falhou: o assento cai para o carregamento normal.
       return false;
+    }
+  }
+
+  /// Espera a pré-carga com teto: travada, ela é invalidada e
+  /// o assento/sintonia cai para o carregamento normal, sem
+  /// chiado ou loading presos esperando.
+  Future<bool> _awaitPreload(_Preload preload) async {
+    try {
+      return await preload.ready.timeout(
+        const Duration(seconds: 10),
+      );
+    } catch (_) {
+      if (_preload == preload) {
+        _preload = null;
+        _preloadGeneration++;
+      }
+      return false;
+    }
+  }
+
+  /// Efeitos (EQ + ganho) na primeira faixa preparada, antes
+  /// do play dela. Falhou, a próxima sintonia tenta de novo —
+  /// inclusive pelo caminho da pré-carga, que antes pulava
+  /// esta etapa e o efeito nunca entrava.
+  Future<void> _applyEffectsIfNeeded() async {
+    if (_effectsApplied) return;
+    try {
+      // Sem retry em segundo plano (ver EqualizerService):
+      // nada de efeito reaplicando no meio da música.
+      _effectsApplied = await equalizer
+          .init(
+            settings.eqGainsDb,
+            volumeGainEnabled: settings.volumeGainEnabled,
+          )
+          .timeout(const Duration(seconds: 2));
+    } catch (_) {
+      // Efeito lento não trava a sintonia.
+      _effectsApplied = false;
     }
   }
 
@@ -438,7 +533,7 @@ class RadioController extends ChangeNotifier {
     }
     final originStation = _dragOriginStation;
     final originTrack = _dragOriginTrack;
-    final wasPlaying = _dragWasPlaying;
+    final wasPlaying = _dragWasPlaying && !_userPausedIntent;
     final originPosition = _dragOriginPosition;
     final originDuration = _dragOriginDuration;
     final startedAt = _dragStartedAt;
@@ -460,14 +555,26 @@ class RadioController extends ChangeNotifier {
         preload.stationId == station.id &&
         preload.track == originTrack) {
       // Origem pré-carregada ao cruzar de volta: só play().
-      if (await preload.ready) {
+      final generation = _generation;
+      if (await _awaitPreload(preload)) {
+        if (generation != _generation) return;
         _preload = null;
+        _consecutivePlayErrors = 0;
+        errorMessage = null;
+        await _applyEffectsIfNeeded();
+        if (generation != _generation) return;
         if (wasPlaying) await _entryPlay();
         unawaited(_noise.resolve());
         notifyListeners();
         _scheduleQueueNext();
         return;
       }
+      // Pré-carga da origem não ficou pronta: a fonte do
+      // player pode ter sido trocada por ela, então retomar
+      // com seek/play aqui tocaria a faixa errada (ou nada).
+      // Recarrega a origem pela sintonia normal.
+      await tune(station, noiseAlreadyRunning: true, force: true);
+      return;
     } else if (preload != null) {
       // Pré-carga de outra estação trocou a fonte do player:
       // recarregar a origem pela sintonia normal.
@@ -526,9 +633,16 @@ class RadioController extends ChangeNotifier {
     bool noiseAlreadyRunning = false,
     bool force = false,
   }) async {
-    if (!force && currentStation?.id == station.id && currentTrack != null) {
+    if (!force &&
+        currentStation?.id == station.id &&
+        currentTrack != null &&
+        currentTrack!.stationId == station.id) {
       return;
     }
+    // Capturada no início: outra sintonia/arrasto/rescan no
+    // meio da espera da pré-carga invalida esta, que aborta
+    // em vez de pousar por cima da mais nova.
+    final generation = ++_generation;
     // Sintonia de fora durante um arrasto assume o controle.
     if (_dragTuning && !noiseAlreadyRunning) _clearDrag();
     // Chiado só em troca de verdade: já havia estação tocando e a
@@ -552,7 +666,12 @@ class RadioController extends ChangeNotifier {
     // o chiado resolvendo por cima, sem carregar nada agora.
     final preload = _preload;
     if (preload != null && preload.stationId == station.id) {
-      if (await preload.ready) {
+      final ready = await _awaitPreload(preload);
+      if (generation != _generation ||
+          currentStation?.id != station.id) {
+        return;
+      }
+      if (ready) {
         _preload = null;
         if (preload.fromBag) _bagFor(station.id).next();
         currentTrack = preload.track;
@@ -567,6 +686,12 @@ class RadioController extends ChangeNotifier {
           duration: preload.duration,
         );
         errorMessage = null;
+        _consecutivePlayErrors = 0;
+        await _applyEffectsIfNeeded();
+        if (generation != _generation ||
+            currentStation?.id != station.id) {
+          return;
+        }
         await _entryPlay();
         if (withNoise) unawaited(_noise.resolve());
         notifyListeners();
@@ -611,10 +736,13 @@ class RadioController extends ChangeNotifier {
     if (_queuedNext != null && _queue != null) {
       _cancelFade();
       await player.seekToNext();
-      unawaited(player.play());
-      // Fade interrompido não pode deixar o volume preso
-      // abaixo do cheio nem pular de uma vez (clique).
-      if (player.volume < 0.99) _rampVolumeToFull();
+      // Pausado pelo usuário: pula de faixa, mas não autoplaya.
+      if (!_userPausedIntent) {
+        unawaited(player.play());
+        // Fade interrompido não pode deixar o volume preso
+        // abaixo do cheio nem pular de uma vez (clique).
+        if (player.volume < 0.99) _rampVolumeToFull();
+      }
       return;
     }
     await _advance(fromStart: true);
@@ -638,10 +766,10 @@ class RadioController extends ChangeNotifier {
     await _playTrack(track, startAt: Duration.zero);
   }
 
-
   void _clearQueue() {
+    _queueNextTimer?.cancel();
     _queue = null;
-    _queueTracks.clear();
+    _queueTracks = [];
     _queuedNext = null;
     _queueGeneration++;
   }
@@ -654,29 +782,53 @@ class RadioController extends ChangeNotifier {
     final station = currentStation;
     final queue = _queue;
     if (station == null || queue == null || library == null) return;
-    if (_queuedNext != null || attempts > 3) return;
+    if (_dragTuning || _queuedNext != null || attempts > 3) return;
+    // A fila tem dona: enfileirar faixa de outra estação atrás
+    // dela fazia a promoção trocar a tela para a estação errada.
+    final queueOwnerId =
+        _queueTracks.isEmpty ? station.id : _queueTracks.last.stationId;
+    if (queueOwnerId != station.id) return;
     var candidate = _bagFor(station.id).peek();
-    if (candidate == null) return;
+    if (candidate == null || candidate.stationId != station.id) {
+      return;
+    }
     if (candidate == currentTrack && trackCountOf(station.id) > 1) {
       // A memória trouxe a faixa que o saco daria de novo: pula
       // ela para não tocar a mesma música duas vezes seguidas.
       _bagFor(station.id).next();
       candidate = _bagFor(station.id).peek();
-      if (candidate == null) return;
+      if (candidate == null || candidate.stationId != station.id) {
+        return;
+      }
     }
+    final nextCandidate = candidate;
     final generation = _queueGeneration;
     bool stale() =>
         generation != _queueGeneration ||
         _queue != queue ||
         _queuedNext != null ||
-        currentStation?.id != station.id;
+        _dragTuning ||
+        currentStation?.id != station.id ||
+        nextCandidate.stationId != station.id;
     try {
-      final path = await library!.playablePath(candidate);
+      final path = await library!
+          .playablePath(nextCandidate)
+          .timeout(const Duration(seconds: 15));
       if (stale()) return;
       await queue.add(AudioSource.file(path));
-      if (stale()) return;
-      _queueTracks.add(candidate);
-      _queuedNext = candidate;
+      if (stale()) {
+        // Entrou na fila mas a sintonia/arrasto mudou no meio:
+        // tira de volta se a fila ainda é a atual, senão a
+        // promoção cairia numa faixa fora da lista.
+        if (_queue == queue && queue.length > _queueTracks.length) {
+          try {
+            await queue.removeAt(queue.length - 1);
+          } catch (_) {}
+        }
+        return;
+      }
+      _queueTracks.add(nextCandidate);
+      _queuedNext = nextCandidate;
     } catch (_) {
       // Próxima ilegível: descarta do saco e enfileira a seguinte.
       if (stale()) return;
@@ -698,6 +850,12 @@ class RadioController extends ChangeNotifier {
     _bagFor(station.id).next();
     _queuedNext = null;
     _consecutivePlayErrors = 0;
+    errorMessage = null;
+    // Fim de faixa com pausa pedida no meio do fade não pode
+    // autoplayar a enfileirada por cima da intenção.
+    if (_userPausedIntent && player.playing) {
+      unawaited(player.pause());
+    }
     currentTrack = track;
     if (_history.isEmpty || _history.last != track) {
       _history.add(track);
@@ -717,6 +875,8 @@ class RadioController extends ChangeNotifier {
   /// próxima atrás da atual.
   Future<void> _trimQueue(int index) async {
     final queue = _queue;
+    final tracks = _queueTracks;
+    final generation = _queueGeneration;
     if (queue == null) return;
     for (var i = 0; i < index; i++) {
       try {
@@ -724,9 +884,18 @@ class RadioController extends ChangeNotifier {
       } catch (_) {
         break;
       }
-      if (_queueTracks.isNotEmpty) _queueTracks.removeAt(0);
+      // Fila trocou durante o await: a lista global já é de
+      // outra sintonia, não pode perder a faixa da frente.
+      if (_queue != queue ||
+          !identical(_queueTracks, tracks) ||
+          generation != _queueGeneration) {
+        return;
+      }
+      if (tracks.isNotEmpty) tracks.removeAt(0);
     }
-    _scheduleQueueNext();
+    if (_queue == queue && generation == _queueGeneration) {
+      _scheduleQueueNext();
+    }
   }
 
   /// Erro do player fora de carregamento direto: normalmente a
@@ -739,18 +908,35 @@ class RadioController extends ChangeNotifier {
     _consecutivePlayErrors++;
     if (_consecutivePlayErrors > 3) {
       errorMessage = _friendlyError(error);
+      // Sem fila: enfileirada corrompida não fica esperando
+      // para estourar de novo no fim da faixa atual.
+      _clearQueue();
       notifyListeners();
       return;
     }
     final queue = _queue;
-    if (_queuedNext != null && queue != null && player.playing) {
+    final discarded = _queuedNext;
+    // Também pausado: a enfileirada corrompida sai agora, não
+    // só quando o usuário der play e ela estourar na entrada.
+    if (discarded != null && queue != null) {
       _queuedNext = null;
       _bagFor(station.id).next();
+      final tracks = _queueTracks;
+      final generation = _queueGeneration;
       unawaited(() async {
         try {
           await queue.removeAt(queue.length - 1);
         } catch (_) {}
-        if (_queueTracks.isNotEmpty) _queueTracks.removeLast();
+        // Fila trocou durante o await: lista global é de outra
+        // sintonia e não pode perder a última faixa dela.
+        if (_queue != queue ||
+            !identical(_queueTracks, tracks) ||
+            generation != _queueGeneration) {
+          return;
+        }
+        if (tracks.isNotEmpty && tracks.last == discarded) {
+          tracks.removeLast();
+        }
         await _queueNextTrack();
       }());
       return;
@@ -764,7 +950,14 @@ class RadioController extends ChangeNotifier {
   }) async {
     final station = currentStation;
     if (station == null) return;
-    final track = _bagFor(station.id).next();
+    var track = _bagFor(station.id).next();
+    if (track != null &&
+        track == currentTrack &&
+        trackCountOf(station.id) > 1) {
+      // Memória/pré-carga trouxe a faixa que o saco daria de
+      // novo: pula ela, igual ao enfileiramento gapless.
+      track = _bagFor(station.id).next();
+    }
     if (track == null) {
       _generation++;
       _clearQueue();
@@ -819,7 +1012,11 @@ class RadioController extends ChangeNotifier {
     _loadingTrack = true;
     _loadingGeneration = generation;
     try {
-      final path = await library!.playablePath(track);
+      // Tetos: extração/fonte travadas viram falha de faixa
+      // (pula para a próxima), sem chiado/loading presos.
+      final path = await library!
+          .playablePath(track)
+          .timeout(const Duration(seconds: 15));
       if (stale()) return;
       // Ponto conhecido entra na própria fonte, sem seek
       // separado aguardado depois do carregamento. A fonte é
@@ -829,20 +1026,21 @@ class RadioController extends ChangeNotifier {
         children: [AudioSource.file(path)],
       );
       _queue = queue;
-      _queueTracks
-        ..clear()
-        ..add(track);
+      _queueTracks = [track];
       _queuedNext = null;
       _queueGeneration++;
-      final duration = await player.setAudioSource(
-        queue,
-        initialPosition: startAt,
-      );
+      final duration = await player
+          .setAudioSource(queue, initialPosition: startAt)
+          .timeout(const Duration(seconds: 10));
       if (stale()) return;
       var position = startAt ?? Duration.zero;
       if (startAt == null) {
         position = randomTunePoint(duration ?? Duration.zero);
-        if (position > Duration.zero) await player.seek(position);
+        if (position > Duration.zero) {
+          await player
+              .seek(position)
+              .timeout(const Duration(seconds: 10));
+        }
       }
       if (stale()) return;
       // Abertura igual à troca de estação, que toca limpa:
@@ -882,21 +1080,7 @@ class RadioController extends ChangeNotifier {
       // preparada (sessão de áudio ativa, parâmetros existem)
       // e antes do play — nada de retry no meio da música.
       if (firstPlay) {
-        try {
-          // Sem retry em segundo plano (ver EqualizerService):
-          // falhou aqui, a próxima sintonia tenta de novo
-          // antes do play dela. Nada de efeito reaplicando
-          // no meio da primeira música.
-          _effectsApplied = await equalizer
-              .init(
-                settings.eqGainsDb,
-                volumeGainEnabled: settings.volumeGainEnabled,
-              )
-              .timeout(const Duration(seconds: 2));
-        } catch (_) {
-          // Efeito lento não trava a abertura.
-          _effectsApplied = false;
-        }
+        await _applyEffectsIfNeeded();
         if (stale()) return;
       }
       // Não aguardar play(): no just_audio o Future só completa ao
@@ -926,6 +1110,12 @@ class RadioController extends ChangeNotifier {
         return;
       }
       errorMessage = _friendlyError(e);
+      // Faixa na tela de outra estação não pode ficar como se
+      // fosse desta: sem ela, o play tenta sintonizar de novo.
+      if (currentTrack?.stationId != station.id) {
+        currentTrack = null;
+      }
+      _clearQueue();
       notifyListeners();
     } finally {
       if (_loadingGeneration == generation) _loadingTrack = false;
@@ -941,8 +1131,15 @@ class RadioController extends ChangeNotifier {
   }
 
   Future<void> togglePlay() async {
-    if (_dragTuning) return;
-    if (player.playing) {
+    // Durante arrasto/carregamento a música ainda não entrou:
+    // o toque alterna a intenção, e quem entra depois obedece.
+    // Intenção manda: no meio do fade de pausa o player ainda
+    // consta tocando, mas o toque seguinte é play.
+    final wantsPause = !_userPausedIntent &&
+        (player.playing ||
+            _loadingTrack ||
+            (_dragTuning && _dragWasPlaying));
+    if (wantsPause) {
       await pauseWithFade();
     } else {
       await playWithFade();
@@ -954,9 +1151,25 @@ class RadioController extends ChangeNotifier {
   /// fazia a mesma falha da abertura, quando a sessão de áudio
   /// e os efeitos reengatam.
   Future<void> playWithFade() async {
-    if (_dragTuning) return;
+    _userPausedIntent = false;
+    if (_dragTuning) {
+      // Assento entra tocando; o chiado continua até lá.
+      _dragWasPlaying = true;
+      notifyListeners();
+      return;
+    }
+    if (_loadingTrack) {
+      // A entrada da faixa em carregamento dá o play.
+      notifyListeners();
+      return;
+    }
     if (currentTrack == null && currentStation != null) {
       await _advance(fromStart: false);
+    } else if (player.processingState == ProcessingState.completed &&
+        currentStation != null) {
+      // Faixa terminou pausada no fim: play avança o loop em
+      // vez de tentar retomar uma fonte já concluída.
+      await _advance(fromStart: true);
     } else {
       _playWithFadeIn();
     }
@@ -966,6 +1179,18 @@ class RadioController extends ChangeNotifier {
   /// Pause do usuário/sistema com fade curto de saída, sem
   /// clique; volume restaurado com a música já pausada.
   Future<void> pauseWithFade() async {
+    // Registra antes do fade: fim de faixa/assento/entrada no
+    // meio dele já enxergam a pausa pedida.
+    _userPausedIntent = true;
+    if (_dragTuning) _dragWasPlaying = false;
+    if (_dragTuning || _loadingTrack) {
+      // Música ainda não entrou: só a intenção vale, sem fade
+      // mexendo no volume da entrada que vem depois.
+      _cancelFade();
+      unawaited(player.pause());
+      notifyListeners();
+      return;
+    }
     final generation = ++_fadeGeneration;
     final from = player.volume;
     const steps = 12;
@@ -996,6 +1221,14 @@ class RadioController extends ChangeNotifier {
   /// no começo da faixa (mais audíveis em estação quieta, tipo
   /// Stockyard FM); o fade mascara o engate sem buraco.
   Future<void> _entryPlay({int milliseconds = 160}) async {
+    if (_userPausedIntent) {
+      // Sintonia/assento com pausa do usuário: faixa entra
+      // carregada e posicionada, mas não autoplaya.
+      _cancelFade();
+      await player.pause();
+      await player.setVolume(1);
+      return;
+    }
     final generation = ++_fadeGeneration;
     await player.setVolume(0);
     if (generation != _fadeGeneration) return;
@@ -1071,6 +1304,7 @@ class RadioController extends ChangeNotifier {
     Duration delay = const Duration(seconds: 2),
   }) {
     _queueNextTimer?.cancel();
+    if (_dragTuning) return;
     _queueNextTimer = Timer(delay, () {
       unawaited(_queueNextTrack());
     });
@@ -1104,15 +1338,22 @@ class RadioController extends ChangeNotifier {
       unawaited(_noise.stop());
     }
     if (persist) await _settingsRepo.save(settings);
+    // Toggle rápido: ajuste mais novo já assumiu as settings,
+    // esta chamada antiga não aplica EQ/ganho por cima dele
+    // (o rescan abaixo, se pedido, continua valendo).
     // Só mexe no equalizador quando os ganhos mudam: reaplicar a
     // cada ajuste (chiado, estações) fazia o volume pular.
-    if (eqChanged) await equalizer.applyGains(settings.eqGainsDb);
-    if (gainChanged) {
-      await equalizer.applyVolumeGain(settings.volumeGainEnabled);
+    if (eqChanged && identical(settings, next)) {
+      await equalizer.applyGains(next.eqGainsDb);
+    }
+    if (gainChanged && identical(settings, next)) {
+      await equalizer.applyVolumeGain(next.volumeGainEnabled);
       // O chiado acompanha o mesmo switch, no player dele.
-      await _noise.setVolumeGainEnabled(
-        settings.volumeGainEnabled,
-      );
+      if (identical(settings, next)) {
+        await _noise.setVolumeGainEnabled(
+          next.volumeGainEnabled,
+        );
+      }
     }
     notifyListeners();
     if (rescanLibrary || sourceChanged) {

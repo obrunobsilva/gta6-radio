@@ -13,12 +13,24 @@ class ViceBackground extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // cacheWidth proporcional à tela (teto: os 1920px do
+    // arquivo): multimídia fraca não decodifica 1920x1080 para
+    // uma tela menor. No cover em pé quem manda é a altura,
+    // então a largura útil é altura x 16/9.
+    final size = MediaQuery.sizeOf(context);
+    final coverWidth =
+        size.width > size.height * 16 / 9 ? size.width : size.height * 16 / 9;
+    final cacheWidth =
+        (coverWidth * MediaQuery.devicePixelRatioOf(context))
+            .round()
+            .clamp(1, 1920);
     return Stack(
       fit: StackFit.expand,
       children: [
         Image.asset(
           'assets/background/vice_city_background.jpg',
           fit: BoxFit.cover,
+          cacheWidth: cacheWidth,
           errorBuilder: (_, __, ___) => const DecoratedBox(
             decoration: BoxDecoration(
               gradient: LinearGradient(
