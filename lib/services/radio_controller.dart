@@ -853,12 +853,15 @@ class RadioController extends ChangeNotifier {
   }) async {
     final sourceChanged = next.sourcePath != settings.sourcePath ||
         next.sourceType != settings.sourceType;
+    final eqChanged = !listEquals(next.eqGainsDb, settings.eqGainsDb);
     settings = next;
     if (!settings.tuningNoiseEnabled && _noise.looping) {
       unawaited(_noise.stop());
     }
     if (persist) await _settingsRepo.save(settings);
-    await equalizer.applyGains(settings.eqGainsDb);
+    // Só mexe no equalizador quando os ganhos mudam: reaplicar a
+    // cada ajuste (chiado, estações) fazia o volume pular.
+    if (eqChanged) await equalizer.applyGains(settings.eqGainsDb);
     notifyListeners();
     if (rescanLibrary || sourceChanged) {
       await rescan();

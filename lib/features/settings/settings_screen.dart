@@ -791,79 +791,89 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Widget _equalizerCard() {
-    const labels = [
-      'Graves',
-      'Graves-médios',
-      'Médios',
-      'Médios-agudos',
-      'Agudos',
-    ];
+    Future<void> applyPreset(String preset, List<double> gains) async {
+      await controller.updateSettings(
+        settings.copyWith(
+          eqPreset: preset,
+          eqGainsDb: List<double>.of(gains),
+        ),
+      );
+      if (mounted) setState(() {});
+    }
+
+    // Mexer num controle vira Personalizada e guarda como a última
+    // configuração feita à mão.
+    Future<void> applyCustom(
+      int band,
+      double value, {
+      required bool persist,
+    }) async {
+      final gains = List<double>.of(settings.eqGainsDb);
+      gains[band] = value;
+      await controller.updateSettings(
+        settings.copyWith(
+          eqPreset: kEqCustomPreset,
+          eqGainsDb: gains,
+          eqCustomGainsDb: List<double>.of(gains),
+        ),
+        persist: persist,
+      );
+      if (mounted) setState(() {});
+    }
+
     return _card([
       Wrap(
         spacing: 10,
+        runSpacing: 10,
         children: [
           for (final preset in kEqPresets.keys)
             ChoiceChip(
               label: Text(preset),
               selected: settings.eqPreset == preset,
-              onSelected: (_) async {
-                await controller.updateSettings(
-                  settings.copyWith(
-                    eqPreset: preset,
-                    eqGainsDb: List<double>.of(kEqPresets[preset]!),
-                  ),
-                );
-                if (mounted) setState(() {});
-              },
+              onSelected: (_) => applyPreset(preset, kEqPresets[preset]!),
             ),
+          ChoiceChip(
+            label: const Text(kEqCustomPreset),
+            selected: settings.eqPreset == kEqCustomPreset,
+            onSelected: (_) =>
+                applyPreset(kEqCustomPreset, settings.eqCustomGainsDb),
+          ),
         ],
       ),
       const SizedBox(height: 10),
-      for (var i = 0; i < labels.length; i++)
+      for (var i = 0; i < kEqBandLabels.length; i++)
         Row(
           children: [
             SizedBox(
-              width: MediaQuery.sizeOf(context).width < 600 ? 88 : 130,
+              width: MediaQuery.sizeOf(context).width < 600 ? 96 : 140,
               child: Text(
-                labels[i],
+                kEqBandLabels[i],
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(
                   fontFamily: _Neutral.font,
                   fontSize: 16,
+                  height: 1.15,
                   color: _Neutral.muted,
                 ),
               ),
             ),
             Expanded(
               child: Slider(
-                value: settings.eqGainsDb[i].clamp(-10.0, 10.0).toDouble(),
-                min: -10,
-                max: 10,
-                divisions: 40,
-                label: '${settings.eqGainsDb[i].toStringAsFixed(1)} dB',
-                onChanged: (value) async {
-                  final gains = List<double>.of(settings.eqGainsDb);
-                  gains[i] = value;
-                  await controller.updateSettings(
-                    settings.copyWith(eqPreset: 'Manual', eqGainsDb: gains),
-                    persist: false,
-                  );
-                  if (mounted) setState(() {});
-                },
-                onChangeEnd: (value) async {
-                  final gains = List<double>.of(settings.eqGainsDb);
-                  gains[i] = value;
-                  await controller.updateSettings(
-                    settings.copyWith(eqPreset: 'Manual', eqGainsDb: gains),
-                  );
-                },
+                value:
+                    settings.eqGainsDb[i].clamp(kEqMinDb, kEqMaxDb).toDouble(),
+                min: kEqMinDb,
+                max: kEqMaxDb,
+                divisions: 20,
+                label: '${settings.eqGainsDb[i].round()} dB',
+                onChanged: (value) => applyCustom(i, value, persist: false),
+                onChangeEnd: (value) => applyCustom(i, value, persist: true),
               ),
             ),
             SizedBox(
-              width: 64,
+              width: 56,
               child: Text(
-                '${settings.eqGainsDb[i].toStringAsFixed(1)} dB',
+                '${settings.eqGainsDb[i].round()} dB',
                 textAlign: TextAlign.right,
                 style: const TextStyle(
                   fontFamily: _Neutral.font,
@@ -876,7 +886,8 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       const Text(
         'O equalizador usa o motor de áudio do Android, dentro do app. '
-        'Ajuste uma vez pro seu carro e esqueça.',
+        'Mexer nos controles salva como Personalizada, com a última '
+        'configuração que você fez.',
         style: TextStyle(
           fontFamily: _Neutral.font,
           color: _Neutral.faint,

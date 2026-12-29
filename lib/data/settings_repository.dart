@@ -10,11 +10,32 @@ class SettingsRepository {
   static const _kLastStation = 'last_station_id';
   static const _kEqPreset = 'eq_preset';
   static const _kEqGains = 'eq_gains_db';
+  static const _kEqCustomGains = 'eq_custom_gains_db';
   static const _kTuningNoise = 'tuning_noise_enabled';
 
   Future<AppSettings> load() async {
     final prefs = await SharedPreferences.getInstance();
-    final gains = prefs.getStringList(_kEqGains);
+    List<double> parseGains(List<String>? raw) =>
+        raw == null || raw.length != 5
+            ? const [0, 0, 0, 0, 0]
+            : raw
+                .map(
+                  (g) => (double.tryParse(g) ?? 0)
+                      .clamp(kEqMinDb, kEqMaxDb)
+                      .toDouble(),
+                )
+                .toList();
+    final gains = parseGains(prefs.getStringList(_kEqGains));
+    // 'Manual' era o nome antigo do ajuste à mão; preset desconhecido
+    // com ganhos salvos também vira Personalizada, sem perder nada.
+    final storedPreset = prefs.getString(_kEqPreset);
+    final preset = switch (storedPreset) {
+      null => 'Plano',
+      'Manual' => kEqCustomPreset,
+      final p when kEqPresets.containsKey(p) || p == kEqCustomPreset => p,
+      _ => kEqCustomPreset,
+    };
+    final customRaw = prefs.getStringList(_kEqCustomGains);
     return AppSettings(
       sourceType: switch (prefs.getString(_kSourceType)) {
         'folder' => MusicSourceType.folder,
@@ -29,12 +50,13 @@ class SettingsRepository {
       // Última estação fora do catálogo vira null (controller sintoniza
       // a primeira visível com músicas).
       lastStationId: stationById(prefs.getString(_kLastStation) ?? '')?.id,
-      eqPreset: prefs.getString(_kEqPreset) ?? 'Carro',
-      eqGainsDb: gains == null || gains.length != 5
-          ? const [0, 0, 0, 0, 0]
-          : gains
-              .map((g) => (double.tryParse(g) ?? 0).clamp(-10.0, 10.0))
-              .toList(),
+      eqPreset: preset,
+      eqGainsDb: gains,
+      // Sem personalizada salva ainda, a última à mão é a atual.
+      eqCustomGainsDb:
+          customRaw == null && preset == kEqCustomPreset
+              ? gains
+              : parseGains(customRaw),
       tuningNoiseEnabled: prefs.getBool(_kTuningNoise) ?? true,
     );
   }
@@ -63,6 +85,10 @@ class SettingsRepository {
     await prefs.setStringList(
       _kEqGains,
       settings.eqGainsDb.map((g) => g.toString()).toList(),
+    );
+    await prefs.setStringList(
+      _kEqCustomGains,
+      settings.eqCustomGainsDb.map((g) => g.toString()).toList(),
     );
     await prefs.setBool(_kTuningNoise, settings.tuningNoiseEnabled);
   }
