@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gta6_radio/data/settings_repository.dart';
 import 'package:gta6_radio/domain/models/app_settings.dart';
+import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 
 void main() {
@@ -362,6 +363,9 @@ void main() {
     });
     final settings = await SettingsRepository().load();
     expect(settings.sourceType, MusicSourceType.internal);
-    expect(settings.sourcePath, '/suporte/pacote/musicas');
+    expect(
+      settings.sourcePath,
+      p.join('/suporte', 'pacote', 'musicas'),
+    );
   });
 }
