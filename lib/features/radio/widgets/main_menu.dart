@@ -2,8 +2,10 @@
 // ignore: deprecated_member_use
 import 'package:flutter/material.dart';
 
-/// Seções da tela principal, na ordem do menu.
-enum MainSection { radio, equalizer, custom }
+/// Seções da tela principal, na ordem do menu: EQUAL em cima,
+/// RÁDIO no meio e PERSON embaixo. A tela abre na Rádio, com o
+/// selecionado no centro e um item de cada lado — simetria.
+enum MainSection { equalizer, radio, custom }
 
 extension MainSectionLabel on MainSection {
   String get label => switch (this) {

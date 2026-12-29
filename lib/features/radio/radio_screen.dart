@@ -26,7 +26,7 @@ class RadioScreen extends StatefulWidget {
 }
 
 class _RadioScreenState extends State<RadioScreen> {
-  /// Seção do menu principal: RÁDIO, EQUAL ou PERSON.
+  /// Seção do menu principal: EQUAL, RÁDIO ou PERSON.
   MainSection _section = MainSection.radio;
 
   PageController? _pageController;
@@ -270,15 +270,18 @@ class _RadioScreenState extends State<RadioScreen> {
   Widget _withControls(
     Widget panel, {
     required bool compact,
-    double leftInset = 0,
+    double sideInset = 0,
   }) {
     return Column(
       children: [
-        // Painel desvia do menu da esquerda; os controles de
-        // reprodução ficam centrados na tela, como na Rádio.
+        // Reserva igual dos dois lados (a largura do menu): o
+        // painel desvia do menu da esquerda e continua centrado
+        // na tela, na mesma altura/centro do menu e do player.
+        // Só com reserva à esquerda ele ficava puxado pra direita
+        // metade da largura do menu — botões fora do centro.
         Expanded(
           child: Padding(
-            padding: EdgeInsets.only(left: leftInset),
+            padding: EdgeInsets.symmetric(horizontal: sideInset),
             child: panel,
           ),
         ),
@@ -363,7 +366,7 @@ class _RadioScreenState extends State<RadioScreen> {
                 MainSection.equalizer => _withControls(
                     EqualizerPresetsPanel(controller: controller),
                     compact: compact,
-                    leftInset: portrait ? 0 : menuWidth,
+                    sideInset: portrait ? 0 : menuWidth,
                   ),
                 MainSection.custom => _withControls(
                     CustomEqualizerPanel(
@@ -371,7 +374,7 @@ class _RadioScreenState extends State<RadioScreen> {
                       vertical: portrait,
                     ),
                     compact: compact,
-                    leftInset: portrait ? 0 : menuWidth,
+                    sideInset: portrait ? 0 : menuWidth,
                   ),
               };
           final menu = MainMenu(
@@ -421,10 +424,17 @@ class _RadioScreenState extends State<RadioScreen> {
                           // Conteúdo em tela cheia: fileira e player
                           // centrados na tela, menu por cima.
                           Positioned.fill(child: animatedContent),
+                          // Menu centrado na área acima dos
+                          // controles de reprodução — a mesma
+                          // altura em que os painéis do EQUAL/
+                          // PERSON centram. Centrado na área
+                          // inteira, ele ficava meia altura dos
+                          // controles abaixo do centro dos
+                          // botões e dos ícones das rádios.
                           Positioned(
                             left: 0,
                             top: 0,
-                            bottom: 0,
+                            bottom: compact ? 64 : 82,
                             child: Center(child: menu),
                           ),
                         ],

@@ -65,7 +65,10 @@ class _CenteredPanel extends StatelessWidget {
         final minHeight =
             available.isFinite && available > 24 ? available - 24 : 0.0;
         return SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+          // Respiro igual em cima e embaixo: com padding
+          // assimétrico o centro do conteúdo saía do centro
+          // da área do painel.
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
           child: ConstrainedBox(
             constraints: BoxConstraints(minHeight: minHeight),
             child: Center(
@@ -93,22 +96,40 @@ class EqualizerPresetsPanel extends StatelessWidget {
   Widget build(BuildContext context) {
     final settings = controller.settings;
     return _CenteredPanel(
-      child: Wrap(
-        alignment: WrapAlignment.center,
-        spacing: 8,
-        runSpacing: 8,
-        children: [
-          for (final preset in kEqPresets.keys)
-            _PresetButton(
-              label: preset,
-              selected: settings.eqPreset == preset,
-              onTap: () => _applyPreset(
-                controller,
-                preset,
-                kEqPresets[preset]!,
-              ),
-            ),
-        ],
+      // Grade de botões todos da mesma largura: com largura
+      // pelo texto, cada linha terminava num ponto e o
+      // conjunto parecia desalinhado, mesmo centrado.
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          // Tela baixa pede mais colunas, senão a grade fica
+          // alta demais e rola; o texto encolhe se precisar.
+          final short = MediaQuery.sizeOf(context).height < 500;
+          final columns = (constraints.maxWidth / (short ? 128 : 144))
+              .floor()
+              .clamp(2, 6);
+          final buttonWidth =
+              (constraints.maxWidth - (columns - 1) * 8) / columns;
+          return Wrap(
+            alignment: WrapAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final preset in kEqPresets.keys)
+                SizedBox(
+                  width: buttonWidth,
+                  child: _PresetButton(
+                    label: preset,
+                    selected: settings.eqPreset == preset,
+                    onTap: () => _applyPreset(
+                      controller,
+                      preset,
+                      kEqPresets[preset]!,
+                    ),
+                  ),
+                ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -153,6 +174,7 @@ class _PresetButton extends StatelessWidget {
             borderRadius: radius,
             onTap: onTap,
             child: Container(
+              alignment: Alignment.center,
               padding: const EdgeInsets.symmetric(
                 horizontal: 16,
                 vertical: 10,
@@ -163,14 +185,19 @@ class _PresetButton extends StatelessWidget {
                   color: Colors.white.withValues(alpha: 0.25),
                 ),
               ),
-              child: Text(
-                label,
-                style: TextStyle(
-                  fontFamily: _font,
-                  fontSize: 17,
-                  fontWeight:
-                      selected ? FontWeight.w700 : FontWeight.w400,
-                  color: selected ? Colors.black87 : Colors.white,
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  softWrap: false,
+                  style: TextStyle(
+                    fontFamily: _font,
+                    fontSize: 17,
+                    fontWeight:
+                        selected ? FontWeight.w700 : FontWeight.w400,
+                    color: selected ? Colors.black87 : Colors.white,
+                  ),
                 ),
               ),
             ),
