@@ -26,7 +26,7 @@ class RadioScreen extends StatefulWidget {
 }
 
 class _RadioScreenState extends State<RadioScreen> {
-  /// Seção do menu principal: Rádio, Equalizador ou Personalizado.
+  /// Seção do menu principal: RÁDIO, EQUAL ou PERSON.
   MainSection _section = MainSection.radio;
 
   PageController? _pageController;
@@ -222,14 +222,14 @@ class _RadioScreenState extends State<RadioScreen> {
   }
 
   /// Trocar de seção não sintoniza, não dispara chiado e não
-  /// muda a equalização. No Personalizado, os sliders partem
+  /// muda a equalização. No PERSON, os sliders partem
   /// do som atual; só mexer neles salva e aplica o ajuste.
   void _selectSection(MainSection section) {
     if (section == _section) return;
     setState(() => _section = section);
   }
 
-  /// Equalizador/Personalizado com os controles de reprodução
+  /// EQUAL/PERSON com os controles de reprodução
   /// embaixo: a música continua tocando e dá para pausar/pular
   /// sem voltar para a seção Rádio.
   Widget _withControls(

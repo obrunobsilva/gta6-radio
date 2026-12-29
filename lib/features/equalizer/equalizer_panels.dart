@@ -6,12 +6,12 @@ import '../../domain/models/app_settings.dart';
 import '../../services/radio_controller.dart';
 
 /// Telas do menu principal ligadas ao equalizador: presets
-/// pré-programados e ajuste Personalizado. Ficam fora das
+/// pré-programados e ajuste Person. Ficam fora das
 /// Configurações para terem espaço de verdade em qualquer tela.
 const _font = 'sans-serif-condensed';
 
 /// Preto levemente opaco compartilhado pelo cartão do
-/// Personalizado e pelos botões de preset: mesmo fundo nas
+/// Person e pelos botões de preset: mesmo fundo nas
 /// duas telas, sem o botão destoar da paisagem.
 final _panelColor = Colors.black.withValues(alpha: 0.45);
 
@@ -83,7 +83,7 @@ class _CenteredPanel extends StatelessWidget {
 
 /// Equalizador: só os presets prontos, botão simples — clicou,
 /// ajustou, acabou. Sem cartão atrás nem texto de ganhos; o
-/// ajuste à mão mora na tela Personalizado.
+/// ajuste à mão mora na tela Person.
 class EqualizerPresetsPanel extends StatelessWidget {
   const EqualizerPresetsPanel({super.key, required this.controller});
 
@@ -115,7 +115,7 @@ class EqualizerPresetsPanel extends StatelessWidget {
 }
 
 /// Botão de preset com o mesmo preto levemente opaco do
-/// cartão do Personalizado e sombra deslocada para baixo:
+/// cartão do Person e sombra deslocada para baixo:
 /// profundidade sobre a paisagem sem o preto chapado.
 class _PresetButton extends StatelessWidget {
   const _PresetButton({
@@ -181,9 +181,9 @@ class _PresetButton extends StatelessWidget {
   }
 }
 
-/// Personalizado: só os sliders das 5 bandas, nas posições da
+/// Person: só os sliders das 5 bandas, nas posições da
 /// equalização que está tocando. Abrir a tela não muda o som;
-/// mexer num slider salva e aplica como Personalizado. No
+/// mexer num slider salva e aplica como Person. No
 /// celular em pé os sliders são verticais (sobem);
 /// deitado/multimídia, horizontais.
 class CustomEqualizerPanel extends StatelessWidget {
@@ -211,7 +211,7 @@ class CustomEqualizerPanel extends StatelessWidget {
 
   SliderThemeData _sliderTheme(BuildContext context) {
     // Tela baixa (celular deitado): overlay menor para as 5
-    // bandas caberem sem rolagem no Personalizado.
+    // bandas caberem sem rolagem no Person.
     final short = MediaQuery.sizeOf(context).height < 500;
     return SliderTheme.of(context).copyWith(
       activeTrackColor: Colors.white,
@@ -357,15 +357,6 @@ class CustomEqualizerPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const hint = Text(
-      'Os controles começam na equalização atual. Mexer '
-      'salva como Personalizado.',
-      style: TextStyle(
-        fontFamily: _font,
-        fontSize: 15,
-        color: Colors.white54,
-      ),
-    );
     if (vertical) {
       return Padding(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
@@ -373,8 +364,6 @@ class CustomEqualizerPanel extends StatelessWidget {
           child: Column(
             children: [
               Expanded(child: _verticalBands(context)),
-              const SizedBox(height: 10),
-              hint,
             ],
           ),
         ),
@@ -386,8 +375,6 @@ class CustomEqualizerPanel extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             _horizontalBands(context),
-            const SizedBox(height: 10),
-            hint,
           ],
         ),
       ),

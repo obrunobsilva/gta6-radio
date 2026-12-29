@@ -8,16 +8,16 @@ enum MainSection { radio, equalizer, custom }
 extension MainSectionLabel on MainSection {
   String get label => switch (this) {
         MainSection.radio => 'RÁDIO',
-        MainSection.equalizer => 'EQUALIZADOR',
-        MainSection.custom => 'PERSONALIZADO',
+        MainSection.equalizer => 'EQUAL',
+        MainSection.custom => 'PERSON',
       };
 }
 
 /// Largura da coluna do menu (horizontal/multimídia), já contando
-/// o tracinho do selecionado quase colado nas palavras maiores.
-/// A fileira de estações usa isso para sumir por completo antes
-/// de chegar no menu.
-double mainMenuWidth({required bool compact}) => compact ? 196 : 220;
+/// o tracinho do selecionado quase colado nas palavras curtas
+/// (RÁDIO/EQUAL/PERSON, simétricas). A fileira de estações usa
+/// isso para sumir por completo antes de chegar no menu.
+double mainMenuWidth({required bool compact}) => compact ? 120 : 136;
 
 /// Menu de três itens igual ao da referência, em slide como a
 /// fileira de estações: arrastar desliza entre as seções, o
@@ -91,8 +91,8 @@ class _MainMenuState extends State<MainMenu> {
 
   Widget _item(MainSection item, double position) {
     final distance = (item.index - position).abs().clamp(0.0, 1.0);
-    // Fonte um pouco menor: EQUALIZADOR e PERSONALIZADO são
-    // palavras grandes e cortavam na coluna do menu.
+    // Fonte contida para as três palavras curtas ficarem
+    // simétricas na coluna do menu, sem cortar.
     final baseSize = widget.vertical ? (widget.compact ? 17.5 : 20.5) : 15.5;
     // Selecionado levemente maior, como na referência; o tamanho
     // acompanha o slide, crescendo ao chegar no centro.
@@ -127,9 +127,9 @@ class _MainMenuState extends State<MainMenu> {
   }
 
   /// X do tracinho na coluna: quase colado nas palavras, com a
-  /// largura das maiores (EQUALIZADOR/PERSONALIZADO) de referência
-  /// — nem longe delas, nem cortando. Conta o encolhimento do
-  /// FittedBox quando a palavra não cabe na coluna.
+  /// largura da maior (PERSON) de referência — nem longe delas,
+  /// nem cortando. Conta o encolhimento do FittedBox quando a
+  /// palavra não cabe na coluna.
   double get _tickLeft {
     final baseSize = widget.compact ? 17.5 : 20.5;
     final painter = TextPainter(
@@ -199,8 +199,8 @@ class _MainMenuState extends State<MainMenu> {
                     ),
                   ),
                 ),
-              // Tracinho fixo no centro, quase colado nas palavras
-              // maiores do menu.
+              // Tracinho fixo no centro, quase colado nas
+              // palavras do menu.
               Positioned(
                 left: _tickLeft,
                 top: slot * 1.5 - 15,
