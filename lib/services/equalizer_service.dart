@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:just_audio/just_audio.dart';
 
+import '../domain/models/app_settings.dart';
+
 /// Equalizador no app via AndroidEqualizer: 5 faixas mapeadas para
 /// as bandas do aparelho; sem suporte, no-op silencioso.
 ///
@@ -14,9 +16,14 @@ import 'package:just_audio/just_audio.dart';
 /// tentada de novo em segundo plano até pegar — na abertura, não
 /// no meio do uso.
 class EqualizerService {
-  EqualizerService() : equalizer = AndroidEqualizer();
+  EqualizerService()
+      : equalizer = AndroidEqualizer(),
+        loudnessEnhancer = AndroidLoudnessEnhancer();
 
   final AndroidEqualizer equalizer;
+
+  /// Ganho extra de volume (switch nas Configurações).
+  final AndroidLoudnessEnhancer loudnessEnhancer;
   AndroidEqualizerParameters? _parameters;
   List<double>? _desiredGainsDb;
   List<double>? _appliedGainsDb;
@@ -31,12 +38,63 @@ class EqualizerService {
   int _applyGeneration = 0;
   Future<void> _applyChain = Future<void>.value();
 
-  AudioPipeline get pipeline =>
-      AudioPipeline(androidAudioEffects: [equalizer]);
+  // Equalizador antes do ganho: o LoudnessEnhancer por
+  // último comprime o que passaria do teto, então reforço
+  // de banda não vira clipagem na saída.
+  AudioPipeline get pipeline => AudioPipeline(
+        androidAudioEffects: [equalizer, loudnessEnhancer],
+      );
 
-  Future<void> init(List<double> gainsDb) async {
+  bool? _desiredVolumeGain;
+  bool? _appliedVolumeGain;
+
+  Future<void> init(
+    List<double> gainsDb, {
+    bool volumeGainEnabled = true,
+  }) async {
     _desiredGainsDb = List<double>.of(gainsDb);
     await _enqueueApply();
+    await applyVolumeGain(volumeGainEnabled);
+  }
+
+  /// Liga/desliga o ganho extra. Ligado é sempre o teto
+  /// seguro ([kVolumeGainDb]); desligado volta ao volume
+  /// padrão. Sem suporte no aparelho, no-op silencioso,
+  /// com novas tentativas se o efeito ainda não pegou
+  /// (mesma situação dos parâmetros do equalizador).
+  Future<void> applyVolumeGain(bool enabled) async {
+    if (_desiredVolumeGain == enabled &&
+        _appliedVolumeGain == enabled) {
+      return;
+    }
+    _desiredVolumeGain = enabled;
+    if (await _tryApplyVolumeGain(enabled)) return;
+    unawaited(() async {
+      for (final delay in const [2, 4, 8, 15, 30]) {
+        await Future<void>.delayed(Duration(seconds: delay));
+        // Switch mexeu de novo: a tentativa antiga não
+        // pode desfazer o ajuste mais novo.
+        if (_desiredVolumeGain != enabled) return;
+        if (await _tryApplyVolumeGain(enabled)) return;
+      }
+    }());
+  }
+
+  Future<bool> _tryApplyVolumeGain(bool enabled) async {
+    try {
+      await loudnessEnhancer
+          .setTargetGain(enabled ? kVolumeGainDb : 0)
+          .timeout(const Duration(seconds: 1));
+      await loudnessEnhancer
+          .setEnabled(enabled)
+          .timeout(const Duration(seconds: 1));
+    } catch (_) {
+      return false;
+    }
+    if (_desiredVolumeGain == enabled) {
+      _appliedVolumeGain = enabled;
+    }
+    return true;
   }
 
   Future<void> applyGains(List<double> gainsDb) async {

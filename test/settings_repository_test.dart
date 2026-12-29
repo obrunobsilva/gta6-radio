@@ -12,6 +12,16 @@ void main() {
     expect(settings.eqPreset, 'Padrão');
     expect(settings.eqGainsDb, [0, 0, 0, 0, 0]);
     expect(settings.eqCustomGainsDb, [0, 0, 0, 0, 0]);
+    // Ganho de volume já vem ligado.
+    expect(settings.volumeGainEnabled, isTrue);
+  });
+
+  test('ganho de volume desligado persiste', () async {
+    final repo = SettingsRepository();
+    SharedPreferences.setMockInitialValues({});
+    await repo.save(const AppSettings(volumeGainEnabled: false));
+    final settings = await repo.load();
+    expect(settings.volumeGainEnabled, isFalse);
   });
 
   test('Manual antigo vira Personalizado sem perder os ganhos', () async {

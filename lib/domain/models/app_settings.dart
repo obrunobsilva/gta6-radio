@@ -4,7 +4,8 @@ enum MusicSourceType { folder, zipFile, internal }
 
 /// Configurações persistidas. Aleatório, começar no meio da música e
 /// abrir na última estação não são opções: são a identidade do app,
-/// sem desligar. Volume é do dispositivo, não do app.
+/// sem desligar. O volume continua sendo do dispositivo; o
+/// ganho extra opcional só reforça a saída do app.
 class AppSettings {
   const AppSettings({
     this.sourceType = MusicSourceType.zipFile,
@@ -15,6 +16,7 @@ class AppSettings {
     this.eqGainsDb = const <double>[0, 0, 0, 0, 0],
     this.eqCustomGainsDb = const <double>[0, 0, 0, 0, 0],
     this.tuningNoiseEnabled = true,
+    this.volumeGainEnabled = true,
   });
 
   final MusicSourceType sourceType;
@@ -39,6 +41,11 @@ class AppSettings {
   /// arrasto.
   final bool tuningNoiseEnabled;
 
+  /// Ganho extra de volume no máximo seguro, ligado por
+  /// padrão. Desligado, a saída fica no volume padrão das
+  /// músicas, sem reforço nenhum.
+  final bool volumeGainEnabled;
+
   AppSettings copyWith({
     MusicSourceType? sourceType,
     String? sourcePath,
@@ -48,6 +55,7 @@ class AppSettings {
     List<double>? eqGainsDb,
     List<double>? eqCustomGainsDb,
     bool? tuningNoiseEnabled,
+    bool? volumeGainEnabled,
   }) {
     return AppSettings(
       sourceType: sourceType ?? this.sourceType,
@@ -58,9 +66,16 @@ class AppSettings {
       eqGainsDb: eqGainsDb ?? this.eqGainsDb,
       eqCustomGainsDb: eqCustomGainsDb ?? this.eqCustomGainsDb,
       tuningNoiseEnabled: tuningNoiseEnabled ?? this.tuningNoiseEnabled,
+      volumeGainEnabled: volumeGainEnabled ?? this.volumeGainEnabled,
     );
   }
 }
+
+/// Teto do ganho extra, em dB. As músicas normalizadas
+/// (-14 LUFS, pico em -1,5 dB) têm folga, e o efeito do
+/// Android comprime o que passaria do teto em vez de
+/// clipar: +6 dB é o máximo sem chiar/distorcer.
+const double kVolumeGainDb = 6;
 
 /// Nome do preset que guarda a última equalização feita à mão.
 const String kEqCustomPreset = 'Personalizado';

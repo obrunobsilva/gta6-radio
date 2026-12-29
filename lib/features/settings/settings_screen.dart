@@ -419,7 +419,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                     children: [
                       _title(context),
                       _section('Som'),
-                      _tuningNoiseCard(),
+                      _soundCard(),
                       _section('Estações na fileira'),
                       _stationsCard(),
                       // Carregar músicas por último: só se entra
@@ -671,7 +671,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
     );
   }
 
-  Widget _tuningNoiseCard() {
+  Widget _soundCard() {
     return _card([
       SwitchListTile(
         contentPadding: EdgeInsets.zero,
@@ -691,6 +691,30 @@ class _SettingsScreenState extends State<SettingsScreen> {
         onChanged: (enabled) async {
           await controller.updateSettings(
             settings.copyWith(tuningNoiseEnabled: enabled),
+          );
+          if (mounted) setState(() {});
+        },
+      ),
+      const Divider(color: _Neutral.border, height: 24),
+      SwitchListTile(
+        contentPadding: EdgeInsets.zero,
+        title: const Text(
+          'Ganho de volume',
+          style: TextStyle(fontFamily: _Neutral.font, fontSize: 19),
+        ),
+        subtitle: const Text(
+          'Reforço extra no máximo seguro, sem distorcer; '
+          'desligado fica o volume padrão',
+          style: TextStyle(
+            fontFamily: _Neutral.font,
+            fontSize: 15,
+            color: _Neutral.muted,
+          ),
+        ),
+        value: settings.volumeGainEnabled,
+        onChanged: (enabled) async {
+          await controller.updateSettings(
+            settings.copyWith(volumeGainEnabled: enabled),
           );
           if (mounted) setState(() {});
         },

@@ -12,6 +12,7 @@ class SettingsRepository {
   static const _kEqGains = 'eq_gains_db';
   static const _kEqCustomGains = 'eq_custom_gains_db';
   static const _kTuningNoise = 'tuning_noise_enabled';
+  static const _kVolumeGain = 'volume_gain_enabled';
 
   Future<AppSettings> load() async {
     final prefs = await SharedPreferences.getInstance();
@@ -65,6 +66,8 @@ class SettingsRepository {
               ? gains
               : parseGains(customRaw),
       tuningNoiseEnabled: prefs.getBool(_kTuningNoise) ?? true,
+      // Sem valor salvo (instalação antiga): ligado.
+      volumeGainEnabled: prefs.getBool(_kVolumeGain) ?? true,
     );
   }
 
@@ -98,5 +101,6 @@ class SettingsRepository {
       settings.eqCustomGainsDb.map((g) => g.toString()).toList(),
     );
     await prefs.setBool(_kTuningNoise, settings.tuningNoiseEnabled);
+    await prefs.setBool(_kVolumeGain, settings.volumeGainEnabled);
   }
 }

@@ -145,7 +145,10 @@ class RadioController extends ChangeNotifier {
     // Estação inicial definida já na abertura: a moldura de seleção
     // aparece de cara, mesmo antes/sem pacote de músicas.
     currentStation = _initialStation();
-    await equalizer.init(settings.eqGainsDb);
+    await equalizer.init(
+      settings.eqGainsDb,
+      volumeGainEnabled: settings.volumeGainEnabled,
+    );
     await _noise.init();
 
     handler.onSkipNext = next;
@@ -858,6 +861,8 @@ class RadioController extends ChangeNotifier {
     final sourceChanged = next.sourcePath != settings.sourcePath ||
         next.sourceType != settings.sourceType;
     final eqChanged = !listEquals(next.eqGainsDb, settings.eqGainsDb);
+    final gainChanged =
+        next.volumeGainEnabled != settings.volumeGainEnabled;
     settings = next;
     if (!settings.tuningNoiseEnabled && _noise.looping) {
       unawaited(_noise.stop());
@@ -866,6 +871,9 @@ class RadioController extends ChangeNotifier {
     // Só mexe no equalizador quando os ganhos mudam: reaplicar a
     // cada ajuste (chiado, estações) fazia o volume pular.
     if (eqChanged) await equalizer.applyGains(settings.eqGainsDb);
+    if (gainChanged) {
+      await equalizer.applyVolumeGain(settings.volumeGainEnabled);
+    }
     notifyListeners();
     if (rescanLibrary || sourceChanged) {
       await rescan();
