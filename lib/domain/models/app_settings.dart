@@ -100,13 +100,16 @@ const double kEqMinDb = -10;
 const double kEqMaxDb = 10;
 
 /// Teto de reforço de qualquer banda, em dB. As músicas são
-/// normalizadas a -14 LUFS com pico em -1,5 dB: reforço acima
-/// de +1,5 dB empurra o pico para além da folga e o
-/// limitador/headroom do aparelho segura o corpo da música —
-/// o preset de reforço tocava mais baixo e abafado que o
-/// Padrão no celular (medido em gravação: Normal/Carro com
-/// RMS abaixo do Padrão e pico travado no mesmo teto).
-const double kEqMaxBoostDb = 1.5;
+/// normalizadas a -14 LUFS com pico em -1,5 dB. O teto já
+/// foi +1,5 dB (toda a folga), mas os filtros das bandas
+/// vizinhas se sobrepõem e somam na transição, então o
+/// pico real passava da folga e o limitador do aparelho
+/// segurava o corpo da música: no celular, sair do Padrão
+/// para o Carro ABAIXAVA o volume, porque o reforço de
+/// 60 Hz quase não sai no alto-falante pequeno, mas domina
+/// o pico que dispara o limitador. +1 dB deixa margem para
+/// a sobreposição sem acordar o limitador.
+const double kEqMaxBoostDb = 1;
 
 /// Teto do loudness percebido de uma curva, em dB ponderados
 /// (médios/presença pesam mais no ouvido). Sem isto, o
@@ -186,19 +189,22 @@ const List<String> kEqBandLabels = [
 /// compensação tipo loudness das multimídias Sony/Pioneer
 /// (pontas reforçadas, médios recuados).
 ///
-/// Tudo comprimido para as 5 bandas sem cavar cortes fundos:
-/// nenhum preset passa de [kEqMaxBoostDb] (acima da folga
-/// de pico das músicas, -1,5 dB, o limitador do aparelho
-/// segurava o corpo) e o loudness percebido fica parelho
-/// entre todos, para trocar de preset mudar o timbre, não
-/// o volume.
+/// Tudo comprimido para as 5 bandas sem cortar os médios:
+/// o V dos desenhos clássicos vira reforço relativo das
+/// pontas, com o médio em 0 — cortar o médio (-0,5/-1 dB)
+/// derrubava o loudness percebido no alto-falante do
+/// celular, onde é o médio/presença que se ouve, e o
+/// preset de reforço tocava mais baixo que o Padrão.
+/// Nenhum preset passa de [kEqMaxBoostDb] e o loudness
+/// percebido de todos fica entre +0,2 e +0,39 dB acima do
+/// Padrão: trocar de preset muda o timbre, nunca abaixa.
 const Map<String, List<double>> kEqPresets = {
   'Padrão': [0, 0, 0, 0, 0],
-  'Carro': [1.5, 0.5, -0.5, 0.5, 1],
-  'Pop': [-0.5, 1, 1, 0, -0.5],
-  'Rock': [1.5, 0, -0.5, 1, 1.5],
-  'Jazz': [1, 0.5, -0.5, 0, 1],
-  'Clássica': [1, 0, -1, 0.5, 1.5],
+  'Carro': [1, 0.5, 0, 0.5, 0.5],
+  'Pop': [0, 0.5, 1, 0, -0.5],
+  'Rock': [1, 0, 0, 0.5, 1],
+  'Jazz': [0.5, 0.5, 0, 0, 0.5],
+  'Clássica': [0.5, 0, 0, 0.5, 1],
 };
 
 /// Presets que existiram e foram removidos. Quem tinha um

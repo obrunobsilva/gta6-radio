@@ -94,20 +94,24 @@ void main() {
       for (final entry in kEqPresets.entries) loudness(entry.value),
     ];
     for (final entry in kEqPresets.entries) {
+      // Nenhum preset abaixo do Padrão (0): reforço que
+      // abaixa o volume foi o relato Carro no celular.
       expect(
         loudness(entry.value),
-        inInclusiveRange(-0.1, 0.6),
+        inInclusiveRange(0, kEqMaxLoudnessDb),
         reason: entry.key,
       );
-      // Nenhum corte fundo: era ele que derrubava o volume.
+      // Sem corte de médio: era ele, somado ao limitador
+      // acordado pelo grave, que derrubava o percebido.
       for (final gain in entry.value) {
-        expect(gain, greaterThanOrEqualTo(-3), reason: entry.key);
+        expect(gain, greaterThanOrEqualTo(-0.5), reason: entry.key);
       }
+      expect(entry.value[2], greaterThanOrEqualTo(0), reason: entry.key);
     }
     final spread =
         levels.reduce((a, b) => a > b ? a : b) -
         levels.reduce((a, b) => a < b ? a : b);
-    expect(spread, lessThanOrEqualTo(0.6));
+    expect(spread, lessThanOrEqualTo(kEqMaxLoudnessDb));
     // Trocar entre os extremos também não derruba o volume.
     final drop = loudness(kEqPresets['Carro']!) -
         loudness(kEqPresets['Jazz']!);
@@ -115,11 +119,12 @@ void main() {
   });
 
   test('nenhum preset passa do teto de headroom', () {
-    // Músicas normalizadas com pico em -1,5 dB: reforço
-    // acima de +1,5 dB empurra o pico para o limitador do
-    // aparelho e o preset toca mais baixo/abafado que o
-    // Padrão em música densa. Vale para o conjunto clássico
-    // (o Personalizado fica fora do mapa).
+    // Músicas normalizadas com pico em -1,5 dB: reforço de
+    // +1,5 dB consumia toda a folga e, com a sobreposição
+    // dos filtros vizinhos, o pico acordava o limitador do
+    // aparelho, que segurava o corpo — medido no vídeo do
+    // celular: graves +2,3 dB e médios/presença -1,5 dB ao
+    // ir do Padrão para o Carro. Teto de +1 dB deixa margem.
     expect(
       kEqPresets.keys,
       ['Padrão', 'Carro', 'Pop', 'Rock', 'Jazz', 'Clássica'],
@@ -133,7 +138,7 @@ void main() {
         );
       }
     }
-    expect(kEqMaxBoostDb, lessThanOrEqualTo(1.5));
+    expect(kEqMaxBoostDb, lessThanOrEqualTo(1));
   });
 
   test('compensação de headroom do Personalizado', () {
@@ -147,7 +152,7 @@ void main() {
     // derrubava o volume ao subir uma banda só.
     expect(
       eqGainsWithHeadroom([10, 5, 0, -5, 2]),
-      [1.5, 1.5, 0, -5, 1.5],
+      [1, 1, 0, -5, 1],
     );
     // Reforço igual em tudo não vira volume: desce até o
     // teto de loudness percebido, não só o de banda.
@@ -161,7 +166,7 @@ void main() {
   test('desenho dos presets clássicos', () {
     // Carro reforça graves sem cavar os médios.
     expect(kEqPresets['Carro']![0], greaterThan(0));
-    expect(kEqPresets['Carro']![2], greaterThanOrEqualTo(-0.5));
+    expect(kEqPresets['Carro']![2], greaterThanOrEqualTo(0));
     // Pop tem o médio como pico.
     final pop = kEqPresets['Pop']!;
     expect(pop[2], pop.reduce((a, b) => a > b ? a : b));
@@ -307,7 +312,7 @@ void main() {
   test('headroom ignora NaN e banda custom valida/clampa', () {
     expect(
       eqGainsWithHeadroom([double.nan, 5, 0, 0, 0]),
-      [0, 1.5, 0, 0, 0],
+      [0, 1, 0, 0, 0],
     );
     const settings = AppSettings(eqGainsDb: [0, 0, 0, 0, 0]);
     // Banda fora da lista ou valor não finito: não mexe.
