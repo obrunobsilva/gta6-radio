@@ -13,11 +13,19 @@ extension MainSectionLabel on MainSection {
       };
 }
 
-/// Menu de três itens igual ao da referência: simétrico, com o
-/// selecionado levemente maior. Horizontal/multimídia fica em
-/// coluna na esquerda; celular em pé, em linha no topo.
-/// Trocar de seção nunca dispara chiado — chiado é só sintonia.
-class MainMenu extends StatelessWidget {
+/// Largura da coluna do menu (horizontal/multimídia), já contando
+/// o tracinho do selecionado na borda direita. A fileira de
+/// estações usa isso para sumir um pouco antes do tracinho.
+double mainMenuWidth({required bool compact}) => compact ? 196 : 220;
+
+/// Menu de três itens igual ao da referência, em slide como a
+/// fileira de estações: arrastar desliza entre as seções, o
+/// selecionado fica no centro, levemente maior, com o tracinho
+/// branco ao lado (embaixo, no celular em pé). Horizontal/
+/// multimídia fica em coluna na esquerda; celular em pé, em
+/// linha no topo. Trocar de seção nunca dispara chiado — chiado
+/// é só sintonia de estação.
+class MainMenu extends StatefulWidget {
   const MainMenu({
     super.key,
     required this.section,
@@ -34,60 +42,181 @@ class MainMenu extends StatelessWidget {
 
   final bool compact;
 
-  Widget _item(MainSection item) {
-    final selected = item == section;
-    final baseSize = vertical ? (compact ? 20.0 : 24.0) : 17.0;
+  @override
+  State<MainMenu> createState() => _MainMenuState();
+}
+
+class _MainMenuState extends State<MainMenu> {
+  /// Deslocamento do dedo durante o arrasto (px). Ao soltar,
+  /// passa do limiar troca de seção; senão volta pro centro.
+  double _dragOffset = 0;
+  bool _dragging = false;
+
+  double get _slotExtent => widget.vertical
+      ? (widget.compact ? 46 : 54)
+      : MediaQuery.sizeOf(context).width / MainSection.values.length;
+
+  /// Posição contínua do slide: índice da seção menos o arrasto.
+  /// Arrastar para cima/esquerda traz a próxima seção pro centro.
+  double get _position =>
+      widget.section.index - _dragOffset / _slotExtent;
+
+  void _onDragUpdate(double delta) {
+    final atStart = widget.section.index == 0 && delta > 0;
+    final atEnd = widget.section.index == MainSection.values.length - 1 &&
+        delta < 0;
+    setState(() {
+      _dragging = true;
+      // Nas pontas o slide resiste, como a fileira de estações.
+      final limit = atStart || atEnd ? 18.0 : _slotExtent;
+      _dragOffset = (_dragOffset + delta).clamp(-limit, limit);
+    });
+  }
+
+  void _onDragEnd(double velocity) {
+    const threshold = 28.0;
+    var next = widget.section.index;
+    if (_dragOffset < -threshold || velocity < -350) next++;
+    if (_dragOffset > threshold || velocity > 350) next--;
+    setState(() {
+      _dragging = false;
+      _dragOffset = 0;
+    });
+    next = next.clamp(0, MainSection.values.length - 1);
+    if (next != widget.section.index) {
+      widget.onSelected(MainSection.values[next]);
+    }
+  }
+
+  Widget _item(MainSection item, double position) {
+    final distance = (item.index - position).abs().clamp(0.0, 1.0);
+    final baseSize = widget.vertical ? (widget.compact ? 20.0 : 24.0) : 17.0;
+    // Selecionado levemente maior, como na referência; o tamanho
+    // acompanha o slide, crescendo ao chegar no centro.
+    final fontSize = baseSize * (1.22 - 0.22 * distance);
+    final alpha = 1 - 0.4 * distance;
     return InkWell(
       borderRadius: BorderRadius.circular(6),
-      onTap: () => onSelected(item),
+      onTap: () => widget.onSelected(item),
       child: Padding(
         padding: EdgeInsets.symmetric(
-          horizontal: vertical ? 10 : 8,
-          vertical: vertical ? 8 : 6,
+          horizontal: widget.vertical ? 10 : 6,
+          vertical: 6,
         ),
-        child: AnimatedDefaultTextStyle(
-          duration: const Duration(milliseconds: 180),
-          curve: Curves.easeOut,
+        child: Text(
+          item.label,
+          maxLines: 1,
+          softWrap: false,
           style: TextStyle(
             fontFamily: 'sans-serif-condensed',
-            // Selecionado levemente maior, como na referência.
-            fontSize: selected ? baseSize * 1.22 : baseSize,
-            fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+            fontSize: fontSize,
+            fontWeight:
+                distance < 0.5 ? FontWeight.w700 : FontWeight.w600,
             letterSpacing: 1.2,
-            color: Colors.white.withValues(alpha: selected ? 1 : 0.6),
+            color: Colors.white.withValues(alpha: alpha),
             shadows: const [
               Shadow(color: Colors.black87, blurRadius: 6),
             ],
           ),
-          child: Text(item.label, maxLines: 1, softWrap: false),
         ),
+      ),
+    );
+  }
+
+  /// Tracinho branco do selecionado, igual ao da referência.
+  Widget _tick() {
+    return Container(
+      width: widget.vertical ? 4 : 30,
+      height: widget.vertical ? 30 : 4,
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(2),
+        boxShadow: const [
+          Shadow(color: Colors.black87, blurRadius: 6),
+        ],
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    final items = [for (final item in MainSection.values) _item(item)];
-    if (vertical) {
-      return Padding(
-        padding: EdgeInsets.fromLTRB(compact ? 12 : 20, 8, 4, 8),
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: items,
+    final slot = _slotExtent;
+    // Slide animado: durante o arrasto segue o dedo; ao soltar
+    // ou tocar, assenta na seção em 220ms.
+    final slide = TweenAnimationBuilder<double>(
+      tween: Tween<double>(end: _position),
+      duration: _dragging
+          ? Duration.zero
+          : const Duration(milliseconds: 220),
+      curve: Curves.easeOut,
+      builder: (context, position, _) {
+        if (widget.vertical) {
+          return Stack(
+            children: [
+              for (final item in MainSection.values)
+                Positioned(
+                  left: widget.compact ? 12 : 20,
+                  right: 16,
+                  top: slot + (item.index - position) * slot,
+                  height: slot,
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: _item(item, position),
+                  ),
+                ),
+              // Tracinho fixo no centro, ao lado do selecionado.
+              Positioned(
+                right: 6,
+                top: slot * 1.5 - 15,
+                child: _tick(),
+              ),
+            ],
+          );
+        }
+        return Stack(
+          children: [
+            for (final item in MainSection.values)
+              Positioned(
+                left: slot + (item.index - position) * slot,
+                width: slot,
+                top: 0,
+                height: 46,
+                child: Center(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: _item(item, position),
+                  ),
+                ),
+              ),
+            Positioned(
+              left: slot * 1.5 - 15,
+              bottom: 2,
+              child: _tick(),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (widget.vertical) {
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onVerticalDragUpdate: (details) => _onDragUpdate(details.delta.dy),
+        onVerticalDragEnd: (details) =>
+            _onDragEnd(details.primaryVelocity ?? 0),
+        child: SizedBox(
+          width: mainMenuWidth(compact: widget.compact),
+          height: slot * MainSection.values.length,
+          child: slide,
         ),
       );
     }
-    // Linha no topo: encolhe junta em tela estreita, sem overflow.
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
-      child: FittedBox(
-        fit: BoxFit.scaleDown,
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: items,
-        ),
-      ),
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onHorizontalDragUpdate: (details) => _onDragUpdate(details.delta.dx),
+      onHorizontalDragEnd: (details) =>
+          _onDragEnd(details.primaryVelocity ?? 0),
+      child: SizedBox(height: 56, child: slide),
     );
   }
 }

@@ -17,6 +17,11 @@ typedef _LayoutArgs = ({
   PageController pageController,
   ValueChanged<int> onPageChanged,
   ValueChanged<int> onStationTap,
+
+  /// X (px da esquerda da tela) antes do qual os cartões somem:
+  /// um pouco antes do tracinho do menu. null = sem fade
+  /// (celular em pé, menu no topo).
+  double? fadeBeforeX,
 });
 
 StationCarousel _carousel(_LayoutArgs args) => StationCarousel(
@@ -56,9 +61,33 @@ class _CarouselSlot extends StatelessWidget {
           final desired =
               constraints.maxWidth * stationViewportFraction(kind) + 20;
           final height = desired.clamp(0.0, constraints.maxHeight);
+          Widget carousel = _carousel(args);
+          final fadeBeforeX = args.fadeBeforeX;
+          if (fadeBeforeX != null && constraints.maxWidth > 0) {
+            // Fileira centrada na tela, por baixo do menu: os
+            // cartões da esquerda somem um pouco antes de chegar
+            // no tracinho do menu, como na referência.
+            final end = (fadeBeforeX / constraints.maxWidth)
+                .clamp(0.0, 1.0);
+            final start = ((fadeBeforeX - 90) / constraints.maxWidth)
+                .clamp(0.0, end);
+            carousel = ShaderMask(
+              blendMode: BlendMode.dstIn,
+              shaderCallback: (bounds) => LinearGradient(
+                colors: const [
+                  Colors.transparent,
+                  Colors.transparent,
+                  Colors.black,
+                  Colors.black,
+                ],
+                stops: [0, start, end, 1],
+              ).createShader(bounds),
+              child: carousel,
+            );
+          }
           return Align(
             alignment: Alignment.bottomCenter,
-            child: SizedBox(height: height, child: _carousel(args)),
+            child: SizedBox(height: height, child: carousel),
           );
         },
       ),
@@ -74,12 +103,14 @@ class WideRadioLayout extends StatelessWidget {
     required this.pageController,
     required this.onPageChanged,
     required this.onStationTap,
+    this.fadeBeforeX,
   });
 
   final RadioController controller;
   final PageController pageController;
   final ValueChanged<int> onPageChanged;
   final ValueChanged<int> onStationTap;
+  final double? fadeBeforeX;
 
   @override
   Widget build(BuildContext context) {
@@ -94,6 +125,7 @@ class WideRadioLayout extends StatelessWidget {
             pageController: pageController,
             onPageChanged: onPageChanged,
             onStationTap: onStationTap,
+            fadeBeforeX: fadeBeforeX,
           ),
         ),
         const SizedBox(height: 14),
@@ -135,6 +167,7 @@ class PortraitRadioLayout extends StatelessWidget {
             pageController: pageController,
             onPageChanged: onPageChanged,
             onStationTap: onStationTap,
+            fadeBeforeX: null,
           ),
         ),
         const SizedBox(height: 14),
@@ -166,12 +199,14 @@ class LandscapePhoneRadioLayout extends StatelessWidget {
     required this.pageController,
     required this.onPageChanged,
     required this.onStationTap,
+    this.fadeBeforeX,
   });
 
   final RadioController controller;
   final PageController pageController;
   final ValueChanged<int> onPageChanged;
   final ValueChanged<int> onStationTap;
+  final double? fadeBeforeX;
 
   @override
   Widget build(BuildContext context) {
@@ -186,6 +221,7 @@ class LandscapePhoneRadioLayout extends StatelessWidget {
             pageController: pageController,
             onPageChanged: onPageChanged,
             onStationTap: onStationTap,
+            fadeBeforeX: fadeBeforeX,
           ),
         ),
         const SizedBox(height: 8),

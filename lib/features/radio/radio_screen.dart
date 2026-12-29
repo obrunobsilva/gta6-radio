@@ -245,10 +245,21 @@ class _RadioScreenState extends State<RadioScreen> {
   /// Equalizador/Personalizado com os controles de reprodução
   /// embaixo: a música continua tocando e dá para pausar/pular
   /// sem voltar para a seção Rádio.
-  Widget _withControls(Widget panel, {required bool compact}) {
+  Widget _withControls(
+    Widget panel, {
+    required bool compact,
+    double leftInset = 0,
+  }) {
     return Column(
       children: [
-        Expanded(child: panel),
+        // Painel desvia do menu da esquerda; os controles de
+        // reprodução ficam centrados na tela, como na Rádio.
+        Expanded(
+          child: Padding(
+            padding: EdgeInsets.only(left: leftInset),
+            child: panel,
+          ),
+        ),
         PlaybackControls(
           controller: controller,
           playSize: compact ? 54 : 64,
@@ -298,12 +309,18 @@ class _RadioScreenState extends State<RadioScreen> {
           final pageController = _controllerFor(kind, initialPage);
           final portrait = kind == RadioLayoutKind.portraitPhone;
           final compact = kind != RadioLayoutKind.wide;
+          // Menu por cima, na esquerda: fileira e player centrados
+          // na tela (não no espaço que sobra), e os cartões somem
+          // um pouco antes do tracinho do menu.
+          final menuWidth = mainMenuWidth(compact: compact);
+          final fadeBeforeX = portrait ? null : menuWidth - 22;
           final radio = switch (kind) {
             RadioLayoutKind.wide => WideRadioLayout(
                 controller: controller,
                 pageController: pageController,
                 onPageChanged: _onPageChanged,
                 onStationTap: _onStationTap,
+                fadeBeforeX: fadeBeforeX,
               ),
             RadioLayoutKind.portraitPhone => PortraitRadioLayout(
                 controller: controller,
@@ -316,6 +333,7 @@ class _RadioScreenState extends State<RadioScreen> {
                 pageController: pageController,
                 onPageChanged: _onPageChanged,
                 onStationTap: _onStationTap,
+                fadeBeforeX: fadeBeforeX,
               ),
           };
           final content = switch (_section) {
@@ -323,6 +341,7 @@ class _RadioScreenState extends State<RadioScreen> {
             MainSection.equalizer => _withControls(
                 EqualizerPresetsPanel(controller: controller),
                 compact: compact,
+                leftInset: portrait ? 0 : menuWidth,
               ),
             MainSection.custom => _withControls(
                 CustomEqualizerPanel(
@@ -330,6 +349,7 @@ class _RadioScreenState extends State<RadioScreen> {
                   vertical: portrait,
                 ),
                 compact: compact,
+                leftInset: portrait ? 0 : menuWidth,
               ),
           };
           final menu = MainMenu(
@@ -361,11 +381,17 @@ class _RadioScreenState extends State<RadioScreen> {
               Expanded(
                 child: portrait
                     ? animatedContent
-                    : Row(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                    : Stack(
                         children: [
-                          menu,
-                          Expanded(child: animatedContent),
+                          // Conteúdo em tela cheia: fileira e player
+                          // centrados na tela, menu por cima.
+                          Positioned.fill(child: animatedContent),
+                          Positioned(
+                            left: 0,
+                            top: 0,
+                            bottom: 0,
+                            child: Center(child: menu),
+                          ),
                         ],
                       ),
               ),
