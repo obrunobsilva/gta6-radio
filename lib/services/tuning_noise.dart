@@ -26,8 +26,8 @@ class TuningNoise {
   Future<void> init() async {
     try {
       final dir = await getTemporaryDirectory();
-      // v6: não reaproveitar cache das versões anteriores do chiado.
-      final file = File(p.join(dir.path, 'chiado_sintonia_v6.wav'));
+      // v7: chiado 5 dB mais alto; não reaproveitar cache anterior.
+      final file = File(p.join(dir.path, 'chiado_sintonia_v7.wav'));
       await file.writeAsBytes(
         base64Decode(kTuningNoiseWavBase64),
         flush: true,

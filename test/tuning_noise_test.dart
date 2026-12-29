@@ -48,7 +48,8 @@ void main() {
       (samples.first - samples.last).abs(),
       lessThan(medianStep * 3),
     );
-    // Ganho contido: pico abaixo de 0,5 para não gritar sobre a música.
-    expect(peakOf(samples), lessThan(16384));
+    // Ganho presente sem clipar: pico abaixo de 0,55, audível sobre
+    // a cauda da música sem gritar.
+    expect(peakOf(samples), lessThan(18022));
   });
 }

@@ -105,10 +105,11 @@ for _ in range(90):
 
 # Saturação leve: aspereza sem clipar feio.
 x = np.tanh(0.4 * x) / np.tanh(0.4)
-# Mesmo nível do efeito aprovado editado: RMS -20 dBFS, pico contido.
-x *= 0.1 / np.sqrt((x**2).mean())
-if np.abs(x).max() > 0.42:
-    x *= 0.42 / np.abs(x).max()
+# RMS -15 dBFS: 5 dB acima do efeito aprovado, para o chiado não
+# sumir atrás da cauda da música nas estações mais altas.
+x *= 0.178 / np.sqrt((x**2).mean())
+if np.abs(x).max() > 0.75:
+    x *= 0.75 / np.abs(x).max()
 
 pcm = np.clip(np.round(x * 32767), -32768, 32767).astype("<i2")
 buf = io.BytesIO()
