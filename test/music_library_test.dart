@@ -7,6 +7,8 @@ import 'package:gta6_radio/data/music_library.dart';
 import 'package:gta6_radio/domain/models/app_settings.dart';
 import 'package:path/path.dart' as p;
 
+import 'temp_cleanup.dart';
+
 /// TAR ustar mínimo, sem compressão.
 List<int> buildTar(Map<String, List<int>> files) {
   final out = BytesBuilder();
@@ -42,13 +44,26 @@ List<int> buildTar(Map<String, List<int>> files) {
 void main() {
   late Directory tempDir;
   const stations = {'flash-fm', 'vcrr'};
+  final libraries = <MusicLibrary>[];
+
+  // Biblioteca de pacote mantém o arquivo aberto: registrar
+  // para fechar no tearDown, senão o Windows recusa apagar
+  // a pasta temporária.
+  MusicLibrary trackLibrary(MusicLibrary library) {
+    libraries.add(library);
+    return library;
+  }
 
   setUp(() async {
     tempDir = await Directory.systemTemp.createTemp('gta6_lib_test');
   });
 
   tearDown(() async {
-    await tempDir.delete(recursive: true);
+    for (final library in libraries) {
+      await library.close();
+    }
+    libraries.clear();
+    await deleteTempDir(tempDir);
   });
 
   Future<void> writeTrack(String relative, int size) async {
@@ -57,12 +72,14 @@ void main() {
     await file.writeAsBytes(List.filled(size, 1));
   }
 
-  MusicLibrary folderLibrary() => MusicLibrary(
-        settings: AppSettings(
-          sourceType: MusicSourceType.folder,
-          sourcePath: tempDir.path,
+  MusicLibrary folderLibrary() => trackLibrary(
+        MusicLibrary(
+          settings: AppSettings(
+            sourceType: MusicSourceType.folder,
+            sourcePath: tempDir.path,
+          ),
+          stationIds: stations,
         ),
-        stationIds: stations,
       );
 
   test('scan de pasta: dedupe, lixo do macOS e 0 byte fora',
@@ -104,12 +121,14 @@ void main() {
         'vcrr/Outra - Faixa.mp3': List.filled(300, 5),
       }),
     );
-    final library = MusicLibrary(
-      settings: AppSettings(
-        sourceType: MusicSourceType.zipFile,
-        sourcePath: packageFile.path,
+    final library = trackLibrary(
+      MusicLibrary(
+        settings: AppSettings(
+          sourceType: MusicSourceType.zipFile,
+          sourcePath: packageFile.path,
+        ),
+        stationIds: stations,
       ),
-      stationIds: stations,
     );
     await library.scan();
     expect(library.totalTracks, 2);

@@ -9,6 +9,8 @@ import 'package:gta6_radio/data/package_source.dart';
 import 'package:gta6_radio/data/tar_reader.dart';
 import 'package:path/path.dart' as p;
 
+import 'temp_cleanup.dart';
+
 /// CRC32 bit a bit, independente da tabela do leitor.
 int crc32Of(List<int> bytes) {
   var crc = 0xFFFFFFFF;
@@ -108,7 +110,7 @@ void main() {
   });
 
   tearDown(() async {
-    if (await tempDir.exists()) await tempDir.delete(recursive: true);
+    await deleteTempDir(tempDir);
   });
 
   Future<File> writeSource(String name, List<int> bytes) async {

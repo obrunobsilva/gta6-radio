@@ -5,6 +5,8 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gta6_radio/data/zip_stored_reader.dart';
 
+import 'temp_cleanup.dart';
+
 /// CRC32 bit a bit, independente da tabela do leitor.
 int crc32Of(List<int> bytes) {
   var crc = 0xFFFFFFFF;
@@ -63,13 +65,26 @@ Uint8List buildStoredZip(Map<String, List<int>> files) {
 void main() {
   group('ZipStoredReader', () {
     late Directory tempDir;
+    final readers = <ZipStoredReader>[];
+
+    // Reader mantém o arquivo aberto: registrar para fechar
+    // no tearDown, senão o Windows recusa apagar a pasta.
+    ZipStoredReader readerFor(File file) {
+      final reader = ZipStoredReader(file);
+      readers.add(reader);
+      return reader;
+    }
 
     setUp(() async {
       tempDir = await Directory.systemTemp.createTemp('gta6_radio_test');
     });
 
     tearDown(() async {
-      await tempDir.delete(recursive: true);
+      for (final reader in readers) {
+        await reader.close();
+      }
+      readers.clear();
+      await deleteTempDir(tempDir);
     });
 
     test('lista entradas e extrai uma música sem extrair o pacote', () async {
@@ -83,7 +98,7 @@ void main() {
         }),
       );
 
-      final reader = ZipStoredReader(zipFile);
+      final reader = readerFor(zipFile);
       final entries = await reader.entries();
       expect(entries.map((e) => e.name), [
         'flash-fm/Artista - A.mp3',
@@ -102,7 +117,7 @@ void main() {
       await zipFile.writeAsBytes(
         buildStoredZip({'flash-fm/Artista - Música Açaí.mp3': [1, 2, 3]}),
       );
-      final entries = await ZipStoredReader(zipFile).entries();
+      final entries = await readerFor(zipFile).entries();
       expect(entries.single.name, 'flash-fm/Artista - Música Açaí.mp3');
     });
 
@@ -114,7 +129,7 @@ void main() {
       data.setUint16(centralStart + 10, 8, Endian.little);
       await zipFile.writeAsBytes(bytes);
 
-      final reader = ZipStoredReader(zipFile);
+      final reader = readerFor(zipFile);
       final entries = await reader.entries();
       expect(
         () => reader.extractEntry(
@@ -133,7 +148,7 @@ void main() {
       bytes[30 + 'flash-fm/A.mp3'.length + 100] ^= 0xFF;
       final zipFile = File('${tempDir.path}/radios.zip');
       await zipFile.writeAsBytes(bytes);
-      final reader = ZipStoredReader(zipFile);
+      final reader = readerFor(zipFile);
       final entries = await reader.entries();
       final destination = File('${tempDir.path}/x.mp3');
       await expectLater(
@@ -162,7 +177,7 @@ void main() {
       final zipFile = File('${tempDir.path}/radios.zip');
       await zipFile.writeAsBytes(bytes);
       await expectLater(
-        ZipStoredReader(zipFile).entries(),
+        readerFor(zipFile).entries(),
         throwsFormatException,
       );
     });
@@ -181,7 +196,7 @@ void main() {
       final zipFile = File('${tempDir.path}/radios.zip');
       await zipFile.writeAsBytes(bytes);
       await expectLater(
-        ZipStoredReader(zipFile).entries(),
+        readerFor(zipFile).entries(),
         throwsFormatException,
       );
     });
@@ -196,7 +211,7 @@ void main() {
       final zipFile = File('${tempDir.path}/radios.zip');
       await zipFile.writeAsBytes(bytes);
       await expectLater(
-        ZipStoredReader(zipFile).entries(),
+        readerFor(zipFile).entries(),
         throwsFormatException,
       );
     });
@@ -216,7 +231,7 @@ void main() {
       );
       final zipFile = File('${tempDir.path}/radios.zip');
       await zipFile.writeAsBytes(bytes);
-      final entries = await ZipStoredReader(zipFile).entries();
+      final entries = await readerFor(zipFile).entries();
       expect(entries.single.name, 'flash-fm/A.mp3');
     });
 
@@ -234,7 +249,7 @@ void main() {
       final zipFile = File('${tempDir.path}/radios.zip');
       await zipFile.writeAsBytes(bytes);
       await expectLater(
-        ZipStoredReader(zipFile).entries(),
+        readerFor(zipFile).entries(),
         throwsFormatException,
       );
     });
@@ -264,7 +279,7 @@ void main() {
       final zipFile = File('${tempDir.path}/radios.zip');
       await zipFile.writeAsBytes(bytes);
       await expectLater(
-        ZipStoredReader(zipFile).entries(),
+        readerFor(zipFile).entries(),
         throwsFormatException,
       );
     });

@@ -5,6 +5,8 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:gta6_radio/data/tar_reader.dart';
 
+import 'temp_cleanup.dart';
+
 /// Cabeçalho TAR ustar de 512 bytes com checksum válido.
 Uint8List tarHeader(String name, int size, int type) {
   final header = Uint8List(512);
@@ -43,13 +45,26 @@ List<int> buildTar(Map<String, List<int>> files) {
 
 void main() {
   late Directory tempDir;
+  final readers = <TarReader>[];
+
+  // Reader mantém o arquivo aberto: registrar para fechar
+  // no tearDown, senão o Windows recusa apagar a pasta.
+  TarReader readerFor(File file) {
+    final reader = TarReader(file);
+    readers.add(reader);
+    return reader;
+  }
 
   setUp(() async {
     tempDir = await Directory.systemTemp.createTemp('gta6_tar_test');
   });
 
   tearDown(() async {
-    await tempDir.delete(recursive: true);
+    for (final reader in readers) {
+      await reader.close();
+    }
+    readers.clear();
+    await deleteTempDir(tempDir);
   });
 
   Future<File> writeTar(List<int> bytes) async {
@@ -64,7 +79,7 @@ void main() {
         'flash-fm/A.mp3': List.filled(1000, 7),
       }),
     );
-    final reader = TarReader(file);
+    final reader = readerFor(file);
     final entries = await reader.entries();
     expect(entries.single.name, 'flash-fm/A.mp3');
     final extracted = await reader.extractEntry(
@@ -87,7 +102,7 @@ void main() {
     bytes[1024] ^= 0xFF;
     final file = await writeTar(bytes);
     await expectLater(
-      TarReader(file).entries(),
+      readerFor(file).entries(),
       throwsFormatException,
     );
   });
@@ -102,7 +117,7 @@ void main() {
     ];
     final file = await writeTar(bytes);
     await expectLater(
-      TarReader(file).entries(),
+      readerFor(file).entries(),
       throwsFormatException,
     );
   });
@@ -115,7 +130,7 @@ void main() {
       ...Uint8List(10240),
     ];
     final file = await writeTar(bytes);
-    final entries = await TarReader(file).entries();
+    final entries = await readerFor(file).entries();
     expect(entries.single.name, 'flash-fm/A.mp3');
   });
 
@@ -132,7 +147,7 @@ void main() {
     ];
     final file = await writeTar(bytes);
     await expectLater(
-      TarReader(file).entries(),
+      readerFor(file).entries(),
       throwsFormatException,
     );
   });
@@ -150,7 +165,7 @@ void main() {
       ..add(Uint8List(1024));
     final file = await writeTar(out.toBytes());
     await expectLater(
-      TarReader(file).entries(),
+      readerFor(file).entries(),
       throwsFormatException,
     );
   });
@@ -165,7 +180,7 @@ void main() {
       ..add(Uint8List(1024));
     final file = await writeTar(out.toBytes());
     await expectLater(
-      TarReader(file).entries(),
+      readerFor(file).entries(),
       throwsFormatException,
     );
   });
