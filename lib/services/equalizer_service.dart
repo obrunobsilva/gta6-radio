@@ -189,6 +189,30 @@ class EqualizerService {
     final gainsDb = _desiredGainsDb;
     if (gainsDb == null || gainsDb.isEmpty) return true;
     if (_sameGains(gainsDb, _appliedGainsDb)) return true;
+    // Curva zerada (Padrão) desliga o efeito em vez de deixar
+    // o equalizador inserido na sessão com todas as bandas em
+    // 0: efeito inserido pode custar headroom/atenuação no
+    // aparelho mesmo sem reforço nenhum, e aí o volume
+    // "natural" com o ganho desligado saía abaixo do real —
+    // o ligado parecia render muito mais que os +1,5 dB dele.
+    // Desligado, Padrão é bypass de verdade.
+    final stagedGainsDb = eqGainsWithHeadroom(gainsDb);
+    if (stagedGainsDb.every((gain) => gain == 0)) {
+      if (_enabled) {
+        try {
+          await equalizer
+              .setEnabled(false)
+              .timeout(const Duration(seconds: 1));
+          _enabled = false;
+        } catch (_) {
+          return false;
+        }
+      }
+      if (generation == _applyGeneration) {
+        _appliedGainsDb = List<double>.of(gainsDb);
+      }
+      return true;
+    }
     if (!_enabled) {
       try {
         // Com timeout, igual ao resto: efeito que não responde
@@ -214,12 +238,11 @@ class EqualizerService {
     final params = _parameters;
     if (params == null) return false;
     final bands = params.bands;
-    // Compensação de headroom antes de aplicar: curva com
-    // reforço acima do teto (Personalizado no talo) desce
-    // inteira pelo excesso, mantendo o desenho. Sem isso, o
-    // pico passava da folga das músicas e o limitador do
-    // aparelho comprimia o corpo, soando mais baixo/abafado.
-    final stagedGainsDb = eqGainsWithHeadroom(gainsDb);
+    // stagedGainsDb já vem com a compensação de headroom:
+    // curva com reforço acima do teto (Personalizado no talo)
+    // desce inteira pelo excesso, mantendo o desenho. Sem
+    // isso, o pico passava da folga das músicas e o limitador
+    // do aparelho comprimia o corpo, soando mais baixo.
     double targetGain(int i) {
       final slot = bands.length == 1
           ? 0

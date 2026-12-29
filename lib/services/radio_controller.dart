@@ -1311,13 +1311,22 @@ class RadioController extends ChangeNotifier {
   }
 
   /// Cancela fade em curso sem pular o volume de uma vez com a
-  /// música tocando (o salto em si era um clique). Pausado,
-  /// restaura o cheio; tocando, quem sobe é o fade de entrada
-  /// ou o ramp de quem chamou.
+  /// música tocando (o salto em si era um clique) e sem deixar
+  /// o volume preso abaixo do cheio: cancelar no meio de um
+  /// fade de entrada com a música tocando matava o ramp e
+  /// ninguém restaurava — a música seguia tocando mais baixa
+  /// que o natural até a próxima entrada, e o ganho de volume
+  /// ligado parecia render muito mais que os +1,5 dB dele na
+  /// comparação. Quem assume depois (entrada, pause) troca a
+  /// geração e este ramp morre sozinho.
   void _cancelFade() {
     _fadeGeneration++;
-    if (!player.playing && player.volume < 0.99) {
-      unawaited(player.setVolume(1));
+    if (player.volume < 0.99) {
+      if (player.playing) {
+        _rampVolumeToFull();
+      } else {
+        unawaited(player.setVolume(1));
+      }
     }
   }
 
