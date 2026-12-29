@@ -40,6 +40,11 @@ tools/                       # scripts p/ montar o data
   armazenamento interno do app, uma pasta por estação, com
   progresso, checagem de espaço e ativação só no fim — depois o
   `.tar` pode ser apagado. Nada de depender de arquivo solto.
+- **Transição gapless entre músicas.** A próxima faixa da estação
+  já fica enfileirada no player (`ConcatenatingAudioSource`, via
+  peek do saco embaralhado): quando a atual termina, a próxima
+  entra na hora, sem o delay de carregar só depois do fim. Pular
+  também usa a faixa enfileirada.
 - **Rádio de verdade, sem opção.** Aleatório e entrar no meio da música
   não são configurações: são a identidade. Quem quer escolher música
   usa o Spotify; quem abre este app quer sintonizar e ouvir.
