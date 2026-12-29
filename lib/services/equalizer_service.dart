@@ -16,14 +16,9 @@ import '../domain/models/app_settings.dart';
 /// tentada de novo em segundo plano até pegar — na abertura, não
 /// no meio do uso.
 class EqualizerService {
-  EqualizerService()
-      : equalizer = AndroidEqualizer(),
-        loudnessEnhancer = AndroidLoudnessEnhancer();
+  EqualizerService() : equalizer = AndroidEqualizer();
 
   final AndroidEqualizer equalizer;
-
-  /// Ganho extra de volume (switch nas Configurações).
-  final AndroidLoudnessEnhancer loudnessEnhancer;
   AndroidEqualizerParameters? _parameters;
   List<double>? _desiredGainsDb;
   List<double>? _appliedGainsDb;
@@ -45,20 +40,9 @@ class EqualizerService {
   int _applyGeneration = 0;
   Future<void> _applyChain = Future<void>.value();
 
-  // Equalizador antes do ganho: o LoudnessEnhancer por
-  // último comprime o que passaria do teto, então reforço
-  // de banda não vira clipagem na saída.
   AudioPipeline get pipeline => AudioPipeline(
-        androidAudioEffects: [equalizer, loudnessEnhancer],
+        androidAudioEffects: [equalizer],
       );
-
-  bool? _desiredVolumeGain;
-  bool? _appliedVolumeGain;
-
-  /// Ganho serializado igual aos ganhos do EQ: toggle rápido
-  /// não pode ter aplicação antiga pousando depois da nova.
-  int _volumeGainGeneration = 0;
-  Future<void> _volumeGainChain = Future<void>.value();
 
   /// Primeira aplicação, antes do play da primeira faixa.
   /// Sem retry em segundo plano: se os parâmetros ainda não
@@ -66,88 +50,10 @@ class EqualizerService {
   /// da primeira música, pipocando até normalizar. Falhou,
   /// quem tenta de novo é a próxima sintonia, antes do play
   /// dela — igual à troca de estação, que toca limpa.
-  /// True só se EQ e ganho aplicaram de verdade.
-  Future<bool> init(
-    List<double> gainsDb, {
-    bool volumeGainEnabled = true,
-  }) async {
+  /// True só se o EQ aplicou de verdade.
+  Future<bool> init(List<double> gainsDb) async {
     _desiredGainsDb = List<double>.of(gainsDb);
-    final gainsOk = await _enqueueApply(retry: false);
-    final gainOk = await applyVolumeGain(
-      volumeGainEnabled,
-      retry: false,
-    );
-    return gainsOk && gainOk;
-  }
-
-  /// Liga/desliga o ganho extra. Ligado é sempre o teto
-  /// seguro ([kVolumeGainDb]); desligado volta ao volume
-  /// padrão. Sem suporte no aparelho, no-op silencioso,
-  /// com novas tentativas se o efeito ainda não pegou
-  /// (mesma situação dos parâmetros do equalizador).
-  Future<bool> applyVolumeGain(
-    bool enabled, {
-    bool retry = true,
-  }) async {
-    if (_desiredVolumeGain == enabled &&
-        _appliedVolumeGain == enabled) {
-      return true;
-    }
-    _desiredVolumeGain = enabled;
-    final generation = ++_volumeGainGeneration;
-    if (await _enqueueVolumeGain(enabled, generation)) {
-      return true;
-    }
-    if (!retry) return false;
-    unawaited(() async {
-      for (final delay in const [2, 4, 8, 15, 30]) {
-        await Future<void>.delayed(Duration(seconds: delay));
-        // Switch mexeu de novo: a tentativa antiga não
-        // pode desfazer o ajuste mais novo.
-        if (generation != _volumeGainGeneration ||
-            _desiredVolumeGain != enabled) {
-          return;
-        }
-        if (await _enqueueVolumeGain(enabled, generation)) {
-          return;
-        }
-      }
-    }());
-    return false;
-  }
-
-  /// Enfileira a aplicação do ganho: uma de cada vez, e só a
-  /// geração mais recente encosta no efeito.
-  Future<bool> _enqueueVolumeGain(bool enabled, int generation) {
-    var applied = false;
-    _volumeGainChain = _volumeGainChain.then((_) async {
-      if (generation != _volumeGainGeneration) return;
-      applied = await _tryApplyVolumeGain(enabled, generation);
-    });
-    return _volumeGainChain.then((_) => applied);
-  }
-
-  Future<bool> _tryApplyVolumeGain(
-    bool enabled,
-    int generation,
-  ) async {
-    try {
-      await loudnessEnhancer
-          .setTargetGain(enabled ? kVolumeGainDb : 0)
-          .timeout(const Duration(seconds: 1));
-      if (generation != _volumeGainGeneration) return false;
-      await loudnessEnhancer
-          .setEnabled(enabled)
-          .timeout(const Duration(seconds: 1));
-    } catch (_) {
-      return false;
-    }
-    if (generation != _volumeGainGeneration ||
-        _desiredVolumeGain != enabled) {
-      return false;
-    }
-    _appliedVolumeGain = enabled;
-    return true;
+    return _enqueueApply(retry: false);
   }
 
   Future<void> applyGains(List<double> gainsDb) async {
@@ -192,10 +98,9 @@ class EqualizerService {
     // Curva zerada (Padrão) desliga o efeito em vez de deixar
     // o equalizador inserido na sessão com todas as bandas em
     // 0: efeito inserido pode custar headroom/atenuação no
-    // aparelho mesmo sem reforço nenhum, e aí o volume
-    // "natural" com o ganho desligado saía abaixo do real —
-    // o ligado parecia render muito mais que os +1,5 dB dele.
-    // Desligado, Padrão é bypass de verdade.
+    // aparelho mesmo sem reforço nenhum, e o volume natural
+    // saía abaixo do real. Desligado, Padrão é bypass de
+    // verdade, som natural das músicas.
     final stagedGainsDb = eqGainsWithHeadroom(gainsDb);
     if (stagedGainsDb.every((gain) => gain == 0)) {
       if (_enabled) {
@@ -213,21 +118,29 @@ class EqualizerService {
       }
       return true;
     }
-    if (!_enabled) {
+    // Parâmetros e ganhos ANTES de ligar o efeito: ligar
+    // primeiro inseria o EQ na sessão com a curva anterior/
+    // padrão do aparelho e só depois os ganhos entravam —
+    // esse engate em dois tempos pipocava no começo da
+    // música. Ligando por último, o que entra é a curva
+    // final de uma vez. Se os parâmetros só chegarem com o
+    // efeito ligado (alguns aparelhos), o caminho antigo
+    // continua como reserva.
+    if (_parameters == null) {
       try {
-        // Com timeout, igual ao resto: efeito que não responde
-        // na abertura não pode travar a inicialização do app
-        // (chiado e primeira sintonia vêm depois dela).
+        _parameters = await equalizer.parameters.timeout(
+          const Duration(milliseconds: 300),
+        );
+      } catch (_) {
+        _parameters = null;
+      }
+    }
+    if (_parameters == null && !_enabled) {
+      try {
         await equalizer
             .setEnabled(true)
             .timeout(const Duration(seconds: 1));
         _enabled = true;
-      } catch (_) {
-        return false;
-      }
-    }
-    if (_parameters == null) {
-      try {
         _parameters = await equalizer.parameters.timeout(
           const Duration(seconds: 1),
         );
@@ -268,6 +181,12 @@ class EqualizerService {
         for (var i = 0; i < bands.length; i++)
           bands[i].setGain(targetGain(i)),
       ]).timeout(const Duration(seconds: 1));
+      if (!_enabled) {
+        await equalizer
+            .setEnabled(true)
+            .timeout(const Duration(seconds: 1));
+        _enabled = true;
+      }
     } catch (_) {
       return false;
     }

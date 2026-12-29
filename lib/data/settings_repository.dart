@@ -13,7 +13,6 @@ class SettingsRepository {
   static const _kEqGains = 'eq_gains_db';
   static const _kEqCustomGains = 'eq_custom_gains_db';
   static const _kTuningNoise = 'tuning_noise_enabled';
-  static const _kVolumeGain = 'volume_gain_enabled';
 
   /// Fila estática de saves: instâncias diferentes do
   /// repositório (controller, tela) salvando ao mesmo tempo
@@ -120,9 +119,6 @@ class SettingsRepository {
           : _parseGains(customRaw),
       tuningNoiseEnabled:
           _safe(() => prefs.getBool(_kTuningNoise)) ?? true,
-      // Sem valor salvo (instalação antiga): ligado.
-      volumeGainEnabled:
-          _safe(() => prefs.getBool(_kVolumeGain)) ?? true,
     );
   }
 
@@ -166,6 +162,5 @@ class SettingsRepository {
           .toList(),
     );
     await prefs.setBool(_kTuningNoise, settings.tuningNoiseEnabled);
-    await prefs.setBool(_kVolumeGain, settings.volumeGainEnabled);
   }
 }

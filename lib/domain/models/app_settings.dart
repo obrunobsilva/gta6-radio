@@ -4,8 +4,8 @@ enum MusicSourceType { folder, zipFile, internal }
 
 /// Configurações persistidas. Aleatório, começar no meio da música e
 /// abrir na última estação não são opções: são a identidade do app,
-/// sem desligar. O volume continua sendo do dispositivo; o
-/// ganho extra opcional só reforça a saída do app.
+/// sem desligar. O volume é do dispositivo e o som é o
+/// natural das músicas, sem ganho extra.
 class AppSettings {
   const AppSettings({
     this.sourceType = MusicSourceType.zipFile,
@@ -16,7 +16,6 @@ class AppSettings {
     this.eqGainsDb = const <double>[0, 0, 0, 0, 0],
     this.eqCustomGainsDb = const <double>[0, 0, 0, 0, 0],
     this.tuningNoiseEnabled = true,
-    this.volumeGainEnabled = true,
   });
 
   final MusicSourceType sourceType;
@@ -41,11 +40,6 @@ class AppSettings {
   /// arrasto.
   final bool tuningNoiseEnabled;
 
-  /// Ganho extra de volume no máximo seguro, ligado por
-  /// padrão. Desligado, a saída fica no volume padrão das
-  /// músicas, sem reforço nenhum.
-  final bool volumeGainEnabled;
-
   AppSettings copyWith({
     MusicSourceType? sourceType,
     String? sourcePath,
@@ -55,7 +49,6 @@ class AppSettings {
     List<double>? eqGainsDb,
     List<double>? eqCustomGainsDb,
     bool? tuningNoiseEnabled,
-    bool? volumeGainEnabled,
   }) {
     return AppSettings(
       sourceType: sourceType ?? this.sourceType,
@@ -66,31 +59,9 @@ class AppSettings {
       eqGainsDb: eqGainsDb ?? this.eqGainsDb,
       eqCustomGainsDb: eqCustomGainsDb ?? this.eqCustomGainsDb,
       tuningNoiseEnabled: tuningNoiseEnabled ?? this.tuningNoiseEnabled,
-      volumeGainEnabled: volumeGainEnabled ?? this.volumeGainEnabled,
     );
   }
 }
-
-/// Teto do ganho extra, em dB. O LoudnessEnhancer do Android
-/// não é ganho cru: ele levanta e comprime/limita o que
-/// passaria do teto. Com +6 dB, as músicas normalizadas
-/// (-14 LUFS, pico em -1,5 dB) viviam encostadas no
-/// limitador e a compressão bombeava com o grave, virando
-/// falhinha audível no meio da música. No celular real,
-/// +3 dB ainda ficou ruim em música densa (metal): ligado
-/// piorava, desligado melhorava na hora, e a medição da
-/// gravação mostrou o pico travado no mesmo teto com o
-/// corpo da música comprimido. +1,5 dB mantém um reforço
-/// claro para a multimídia/soundbar sem viver no limitador.
-const double kVolumeGainDb = 1.5;
-
-/// Ganho do chiado quando o switch está ligado. O chiado toca
-/// num player próprio, fora da cadeia de efeitos da música:
-/// sem reforço próprio, o ganho da música deixava ele para
-/// trás e ele sumia na troca. Um pouco abaixo do teto da
-/// música para acompanhar sem ficar estridente, porque o
-/// chiado é ruído contínuo com energia nos agudos.
-const double kTuningNoiseVolumeGainDb = 1;
 
 /// Nome do preset que guarda a última equalização feita à mão.
 const String kEqCustomPreset = 'Personalizado';
@@ -185,11 +156,7 @@ const List<String> kEqBandLabels = [
 /// Nenhum preset passa de [kEqMaxBoostDb] em banda nenhuma:
 /// acima da folga de pico das músicas (-1,5 dB), o
 /// limitador do aparelho segurava o corpo e o preset soava
-/// mais baixo/abafado que o Padrão. Com o ganho de volume
-/// ligado (+1,5 dB), o excesso típico sobre o teto fica
-/// abaixo de 0,7 dB — o limitador só encosta nos picos,
-/// sem bombear como no cenário antigo (+3 dB de ganho com
-/// preset de +2 dB).
+/// mais baixo/abafado que o Padrão.
 const Map<String, List<double>> kEqPresets = {
   'Padrão': [0, 0, 0, 0, 0],
   'Carro': [1.5, 0.5, -0.5, 0.5, 1],

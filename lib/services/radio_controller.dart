@@ -119,7 +119,7 @@ class RadioController extends ChangeNotifier {
   bool _loadingTrack = false;
   int _loadingGeneration = 0;
 
-  /// Efeitos (EQ + ganho) já aplicados com a primeira faixa
+  /// Efeitos (EQ) já aplicados com a primeira faixa
   /// preparada. Aplicar na abertura, antes de qualquer fonte
   /// carregar, falhava (parâmetros do efeito só chegam com a
   /// sessão de áudio ativa) e a nova tentativa caía ~2s depois,
@@ -165,12 +165,10 @@ class RadioController extends ChangeNotifier {
     // aparece de cara, mesmo antes/sem pacote de músicas.
     currentStation = _initialStation();
     // Chiado inicializa em paralelo: efeito de áudio lento ou
-    // travado na abertura (EQ/ganho) não pode atrasar nem
+    // travado na abertura (EQ) não pode atrasar nem
     // impedir o chiado de ficar pronto.
-    final noiseInit = _noise.init(
-      volumeGainEnabled: settings.volumeGainEnabled,
-    );
-    // EQ/ganho NÃO aplicam aqui: sem fonte carregada os
+    final noiseInit = _noise.init();
+    // EQ NÃO aplica aqui: sem fonte carregada os
     // parâmetros do efeito ainda não existem, a aplicação
     // falhava e o retry entrava no meio da primeira música.
     // Quem aplica é o primeiro _playTrack, com a faixa já
@@ -473,7 +471,7 @@ class RadioController extends ChangeNotifier {
     }
   }
 
-  /// Efeitos (EQ + ganho) na primeira faixa preparada, antes
+  /// Efeitos (EQ) na primeira faixa preparada, antes
   /// do play dela. Falhou, a próxima sintonia tenta de novo —
   /// inclusive pelo caminho da pré-carga, que antes pulava
   /// esta etapa e o efeito nunca entrava.
@@ -483,10 +481,7 @@ class RadioController extends ChangeNotifier {
       // Sem retry em segundo plano (ver EqualizerService):
       // nada de efeito reaplicando no meio da música.
       _effectsApplied = await equalizer
-          .init(
-            settings.eqGainsDb,
-            volumeGainEnabled: settings.volumeGainEnabled,
-          )
+          .init(settings.eqGainsDb)
           .timeout(const Duration(seconds: 2));
     } catch (_) {
       // Efeito lento não trava a sintonia.
@@ -1059,7 +1054,7 @@ class RadioController extends ChangeNotifier {
             : const Duration(seconds: 1),
         timeout: firstPlay
             ? const Duration(seconds: 2)
-            : const Duration(milliseconds: 700),
+            : const Duration(milliseconds: 1200),
       );
       if (stale()) return;
       _consecutivePlayErrors = 0;
@@ -1271,7 +1266,7 @@ class RadioController extends ChangeNotifier {
   }
 
   /// Espera o buffer passar do ponto de entrada. Troca de
-  /// estação: 1 s de buffer, teto de 700 ms (o chiado
+  /// estação: 1 s de buffer, teto de 1,2 s (o chiado
   /// cobre). Abertura: 3 s de buffer, teto de 2 s — o
   /// player ainda está aquecendo e tocar com o buffer
   /// enchendo pipocava até estabilizar.
@@ -1280,28 +1275,28 @@ class RadioController extends ChangeNotifier {
     Duration? duration,
     required bool Function() stale,
     Duration ahead = const Duration(seconds: 1),
-    Duration timeout = const Duration(milliseconds: 700),
+    Duration timeout = const Duration(milliseconds: 1200),
   }) async {
     var target = position + ahead;
     if (duration != null && target > duration) target = duration;
     final deadline = DateTime.now().add(timeout);
     while (!stale() && DateTime.now().isBefore(deadline)) {
       if (player.bufferedPosition >= target) return;
-      if (player.processingState == ProcessingState.ready &&
-          player.bufferedPosition > position) {
-        return;
-      }
+      // Sem atalho "ready com qualquer buffer": ele liberava
+      // o play com milissegundos à frente e o underrun logo
+      // depois virava pipocada no começo da música. Só o
+      // alvo de buffer (ou o teto de espera) libera.
       await Future<void>.delayed(const Duration(milliseconds: 40));
     }
   }
 
-  /// Enfileirar a próxima só ~2 s depois da entrada: mexer na
+  /// Enfileirar a próxima só ~8 s depois da entrada: mexer na
   /// fila (queue.add) e preparar outra fonte bem no começo da
   /// faixa competia com o buffer dela e pipocava. A próxima só
   /// é necessária no fim da música; pular antes disso carrega
   /// direto pelo _advance, sem depender da fila.
   void _scheduleQueueNext({
-    Duration delay = const Duration(seconds: 2),
+    Duration delay = const Duration(seconds: 8),
   }) {
     _queueNextTimer?.cancel();
     if (_dragTuning) return;
@@ -1315,9 +1310,8 @@ class RadioController extends ChangeNotifier {
   /// o volume preso abaixo do cheio: cancelar no meio de um
   /// fade de entrada com a música tocando matava o ramp e
   /// ninguém restaurava — a música seguia tocando mais baixa
-  /// que o natural até a próxima entrada, e o ganho de volume
-  /// ligado parecia render muito mais que os +1,5 dB dele na
-  /// comparação. Quem assume depois (entrada, pause) troca a
+  /// que o natural até a próxima entrada. Quem assume
+  /// depois (entrada, pause) troca a
   /// geração e este ramp morre sozinho.
   void _cancelFade() {
     _fadeGeneration++;
@@ -1340,29 +1334,18 @@ class RadioController extends ChangeNotifier {
     final sourceChanged = next.sourcePath != settings.sourcePath ||
         next.sourceType != settings.sourceType;
     final eqChanged = !listEquals(next.eqGainsDb, settings.eqGainsDb);
-    final gainChanged =
-        next.volumeGainEnabled != settings.volumeGainEnabled;
     settings = next;
     if (!settings.tuningNoiseEnabled && _noise.looping) {
       unawaited(_noise.stop());
     }
     if (persist) await _settingsRepo.save(settings);
     // Toggle rápido: ajuste mais novo já assumiu as settings,
-    // esta chamada antiga não aplica EQ/ganho por cima dele
+    // esta chamada antiga não aplica EQ por cima dele
     // (o rescan abaixo, se pedido, continua valendo).
     // Só mexe no equalizador quando os ganhos mudam: reaplicar a
     // cada ajuste (chiado, estações) fazia o volume pular.
     if (eqChanged && identical(settings, next)) {
       await equalizer.applyGains(next.eqGainsDb);
-    }
-    if (gainChanged && identical(settings, next)) {
-      await equalizer.applyVolumeGain(next.volumeGainEnabled);
-      // O chiado acompanha o mesmo switch, no player dele.
-      if (identical(settings, next)) {
-        await _noise.setVolumeGainEnabled(
-          next.volumeGainEnabled,
-        );
-      }
     }
     notifyListeners();
     if (rescanLibrary || sourceChanged) {

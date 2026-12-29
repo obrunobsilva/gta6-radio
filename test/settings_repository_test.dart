@@ -13,29 +13,6 @@ void main() {
     expect(settings.eqPreset, 'Padrão');
     expect(settings.eqGainsDb, [0, 0, 0, 0, 0]);
     expect(settings.eqCustomGainsDb, [0, 0, 0, 0, 0]);
-    // Ganho de volume já vem ligado.
-    expect(settings.volumeGainEnabled, isTrue);
-  });
-
-  test('chiado acompanha o ganho sem passar do teto da música', () {
-    // Player próprio, fora da cadeia da música: precisa de
-    // reforço próprio, um pouco abaixo do teto dela para
-    // não ficar estridente.
-    expect(kTuningNoiseVolumeGainDb, greaterThan(0));
-    expect(kTuningNoiseVolumeGainDb, lessThan(kVolumeGainDb));
-    // Teto da música: +6 dB bombeava no emulador e +3 dB
-    // ainda ficou ruim no celular real em música densa;
-    // acima de +1,5 dB o LoudnessEnhancer vive no
-    // limitador e comprime o corpo da música.
-    expect(kVolumeGainDb, lessThanOrEqualTo(1.5));
-  });
-
-  test('ganho de volume desligado persiste', () async {
-    final repo = SettingsRepository();
-    SharedPreferences.setMockInitialValues({});
-    await repo.save(const AppSettings(volumeGainEnabled: false));
-    final settings = await repo.load();
-    expect(settings.volumeGainEnabled, isFalse);
   });
 
   test('Manual antigo vira Personalizado sem perder os ganhos', () async {
@@ -220,22 +197,6 @@ void main() {
     }
   });
 
-  test('ganho de volume com presets restantes sem excesso', () {
-    // Com o ganho ligado, o reforço da banda mais alta de
-    // cada preset soma no máximo +3 dB sobre a folga de
-    // pico das músicas — longe do cenário que bombeava
-    // (+3 dB de ganho com preset de +2 dB, e antes +6 dB).
-    for (final entry in kEqPresets.entries) {
-      final maxBoost =
-          entry.value.reduce((a, b) => a > b ? a : b);
-      expect(
-        maxBoost + kVolumeGainDb,
-        lessThanOrEqualTo(3),
-        reason: entry.key,
-      );
-    }
-  });
-
   test('mexer no Personalizado parte do preset que está tocando', () {
     const settings = AppSettings(
       eqPreset: 'Carro',
@@ -277,7 +238,6 @@ void main() {
       'disabled_stations': 'flash-fm',
       'last_station_id': 7,
       'tuning_noise_enabled': 'sim',
-      'volume_gain_enabled': 'não',
     });
     final settings = await SettingsRepository().load();
     expect(settings.sourceType, MusicSourceType.zipFile);
@@ -287,7 +247,6 @@ void main() {
     expect(settings.disabledStationIds, isEmpty);
     expect(settings.lastStationId, isNull);
     expect(settings.tuningNoiseEnabled, isTrue);
-    expect(settings.volumeGainEnabled, isTrue);
   });
 
   test('ganhos NaN/infinito salvos viram 0, resto clamp', () async {
