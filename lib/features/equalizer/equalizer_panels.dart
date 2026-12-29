@@ -10,6 +10,11 @@ import '../../services/radio_controller.dart';
 /// Configurações para terem espaço de verdade em qualquer tela.
 const _font = 'sans-serif-condensed';
 
+/// Preto levemente opaco compartilhado pelo cartão do
+/// Personalizado e pelos botões de preset: mesmo fundo nas
+/// duas telas, sem o botão destoar da paisagem.
+final _panelColor = Colors.black.withValues(alpha: 0.45);
+
 Future<void> _applyPreset(
   RadioController controller,
   String preset,
@@ -35,7 +40,7 @@ class _PanelCard extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.all(18),
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: 0.45),
+        color: _panelColor,
         borderRadius: BorderRadius.circular(14),
         border: Border.all(color: Colors.white.withValues(alpha: 0.25)),
       ),
@@ -66,32 +71,83 @@ class EqualizerPresetsPanel extends StatelessWidget {
             runSpacing: 8,
             children: [
               for (final preset in kEqPresets.keys)
-                ChoiceChip(
-                  label: Text(preset),
+                _PresetButton(
+                  label: preset,
                   selected: settings.eqPreset == preset,
-                  showCheckmark: false,
-                  backgroundColor: Colors.black.withValues(alpha: 0.35),
-                  selectedColor: Colors.white,
-                  side: BorderSide(
-                    color: Colors.white.withValues(alpha: 0.45),
-                  ),
-                  labelStyle: TextStyle(
-                    fontFamily: _font,
-                    fontSize: 17,
-                    fontWeight: settings.eqPreset == preset
-                        ? FontWeight.w700
-                        : FontWeight.w400,
-                    color: settings.eqPreset == preset
-                        ? Colors.black87
-                        : Colors.white,
-                  ),
-                  onSelected: (_) => _applyPreset(
+                  onTap: () => _applyPreset(
                     controller,
                     preset,
                     kEqPresets[preset]!,
                   ),
                 ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Botão de preset com o mesmo preto levemente opaco do
+/// cartão do Personalizado e sombra deslocada para baixo:
+/// profundidade sobre a paisagem sem o preto chapado.
+class _PresetButton extends StatelessWidget {
+  const _PresetButton({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final radius = BorderRadius.circular(999);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: label,
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          borderRadius: radius,
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.35),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        child: Material(
+          color: selected ? Colors.white : _panelColor,
+          borderRadius: radius,
+          child: InkWell(
+            borderRadius: radius,
+            onTap: onTap,
+            child: Container(
+              padding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 10,
+              ),
+              decoration: BoxDecoration(
+                borderRadius: radius,
+                border: Border.all(
+                  color: Colors.white.withValues(alpha: 0.25),
+                ),
+              ),
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontFamily: _font,
+                  fontSize: 17,
+                  fontWeight:
+                      selected ? FontWeight.w700 : FontWeight.w400,
+                  color: selected ? Colors.black87 : Colors.white,
+                ),
+              ),
+            ),
           ),
         ),
       ),
