@@ -443,6 +443,7 @@ class _SettingsScreenState extends State<SettingsScreen> {
                       32,
                     ),
                     children: [
+                      _brandHeader(context),
                       _title(context),
                       _section('Som'),
                       _soundCard(),
@@ -462,6 +463,70 @@ class _SettingsScreenState extends State<SettingsScreen> {
               );
             },
           ),
+        ),
+      ),
+    );
+  }
+
+  /// Marca da rádio no topo, como no cabeçalho da tela
+  /// principal: logo ao lado de RÁDIO / O SOM DE LEONIDA.
+  /// Tela baixa (celular deitado) usa a versão menor para
+  /// não empurrar os controles para longe.
+  Widget _brandHeader(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final compact = size.height < 500 || size.width < 600;
+    final logoHeight = compact ? 48.0 : 72.0;
+    final logoCacheWidth =
+        (logoHeight * 1280 / 972 * MediaQuery.devicePixelRatioOf(context))
+            .round()
+            .clamp(1, 1280);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 2, 4, 10),
+      child: FittedBox(
+        fit: BoxFit.scaleDown,
+        alignment: Alignment.centerLeft,
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Image.asset(
+              'assets/icon/gta_vi_logo.png',
+              height: logoHeight,
+              cacheWidth: logoCacheWidth,
+              fit: BoxFit.contain,
+              errorBuilder: (_, __, ___) => SizedBox(
+                width: logoHeight * 1280 / 972,
+                height: logoHeight,
+              ),
+            ),
+            SizedBox(width: compact ? 10 : 16),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'RÁDIO',
+                  style: TextStyle(
+                    fontFamily: _Neutral.font,
+                    fontSize: compact ? 32 : 44,
+                    fontWeight: FontWeight.w700,
+                    height: 0.95,
+                    letterSpacing: 1.6,
+                    color: _Neutral.text,
+                  ),
+                ),
+                Text(
+                  'O SOM DE LEONIDA',
+                  style: TextStyle(
+                    fontFamily: _Neutral.font,
+                    fontSize: compact ? 12 : 15,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 2.2,
+                    color: _Neutral.muted,
+                  ),
+                ),
+              ],
+            ),
+          ],
         ),
       ),
     );
