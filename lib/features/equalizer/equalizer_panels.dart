@@ -49,6 +49,38 @@ class _PanelCard extends StatelessWidget {
   }
 }
 
+/// Conteúdo centrado na altura disponível, com rolagem só
+/// quando ele não couber. Sem isto, o cartão dos sliders e os
+/// botões de preset ficavam colados no topo da área do painel.
+class _CenteredPanel extends StatelessWidget {
+  const _CenteredPanel({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final available = constraints.maxHeight;
+        final minHeight =
+            available.isFinite && available > 24 ? available - 24 : 0.0;
+        return SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: minHeight),
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 880),
+                child: child,
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+}
+
 /// Equalizador: só os presets prontos, botão simples — clicou,
 /// ajustou, acabou. Sem cartão atrás nem texto de ganhos; o
 /// ajuste à mão mora na tela Personalizado.
@@ -60,29 +92,23 @@ class EqualizerPresetsPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final settings = controller.settings;
-    return Center(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 880),
-          child: Wrap(
-            alignment: WrapAlignment.center,
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final preset in kEqPresets.keys)
-                _PresetButton(
-                  label: preset,
-                  selected: settings.eqPreset == preset,
-                  onTap: () => _applyPreset(
-                    controller,
-                    preset,
-                    kEqPresets[preset]!,
-                  ),
-                ),
-            ],
-          ),
-        ),
+    return _CenteredPanel(
+      child: Wrap(
+        alignment: WrapAlignment.center,
+        spacing: 8,
+        runSpacing: 8,
+        children: [
+          for (final preset in kEqPresets.keys)
+            _PresetButton(
+              label: preset,
+              selected: settings.eqPreset == preset,
+              onTap: () => _applyPreset(
+                controller,
+                preset,
+                kEqPresets[preset]!,
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -155,9 +181,11 @@ class _PresetButton extends StatelessWidget {
   }
 }
 
-/// Personalizado: só os sliders das 5 bandas. Mexer salva como
-/// a última configuração feita à mão. No celular em pé os
-/// sliders são verticais (sobem); deitado/multimídia, horizontais.
+/// Personalizado: só os sliders das 5 bandas, nas posições da
+/// equalização que está tocando. Abrir a tela não muda o som;
+/// mexer num slider salva e aplica como Personalizado. No
+/// celular em pé os sliders são verticais (sobem);
+/// deitado/multimídia, horizontais.
 class CustomEqualizerPanel extends StatelessWidget {
   const CustomEqualizerPanel({
     super.key,
@@ -175,15 +203,8 @@ class CustomEqualizerPanel extends StatelessWidget {
     double value, {
     required bool persist,
   }) async {
-    final settings = controller.settings;
-    final gains = List<double>.of(settings.eqCustomGainsDb);
-    gains[band] = value;
     await controller.updateSettings(
-      settings.copyWith(
-        eqPreset: kEqCustomPreset,
-        eqGainsDb: List<double>.of(gains),
-        eqCustomGainsDb: gains,
-      ),
+      settingsWithCustomEqBand(controller.settings, band, value),
       persist: persist,
     );
   }
@@ -212,7 +233,7 @@ class CustomEqualizerPanel extends StatelessWidget {
   }
 
   Widget _slider(BuildContext context, int band) {
-    final value = controller.settings.eqCustomGainsDb[band]
+    final value = controller.settings.eqGainsDb[band]
         .clamp(kEqMinDb, kEqMaxDb)
         .toDouble();
     return SliderTheme(
@@ -230,7 +251,7 @@ class CustomEqualizerPanel extends StatelessWidget {
   }
 
   String _valueLabel(int band) =>
-      '${controller.settings.eqCustomGainsDb[band].round()} dB';
+      '${controller.settings.eqGainsDb[band].round()} dB';
 
   Widget _horizontalBands(BuildContext context) {
     final narrow = MediaQuery.sizeOf(context).width < 600;
@@ -337,8 +358,8 @@ class CustomEqualizerPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const hint = Text(
-      'Mexer nos controles salva como Personalizado, com a '
-      'última configuração que você fez.',
+      'Os controles começam na equalização atual. Mexer '
+      'salva como Personalizado.',
       style: TextStyle(
         fontFamily: _font,
         fontSize: 15,
@@ -359,21 +380,15 @@ class CustomEqualizerPanel extends StatelessWidget {
         ),
       );
     }
-    return SingleChildScrollView(
-      padding: const EdgeInsets.fromLTRB(20, 8, 20, 16),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 880),
-          child: _PanelCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                _horizontalBands(context),
-                const SizedBox(height: 10),
-                hint,
-              ],
-            ),
-          ),
+    return _CenteredPanel(
+      child: _PanelCard(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _horizontalBands(context),
+            const SizedBox(height: 10),
+            hint,
+          ],
         ),
       ),
     );

@@ -29,8 +29,9 @@ class AppSettings {
 
   final List<double> eqGainsDb;
 
-  /// Última equalização feita à mão (preset Personalizado). Guardada
-  /// à parte para sobreviver à troca para um preset pronto e voltar.
+  /// Última equalização feita à mão (preset Personalizado). Fica
+  /// guardada à parte, mas só volta a tocar quando o usuário
+  /// mexer nos sliders; abrir a tela não troca o som atual.
   final List<double> eqCustomGainsDb;
 
   /// Chiado de sintonia ao arrastar/trocar de estação. Ligado por
@@ -63,6 +64,24 @@ class AppSettings {
 
 /// Nome do preset que guarda a última equalização feita à mão.
 const String kEqCustomPreset = 'Personalizado';
+
+/// Ajuste manual a partir da equalização que está tocando.
+/// Abrir o Personalizado não chama isto: os sliders apenas
+/// mostram [AppSettings.eqGainsDb]. Ao mexer numa banda, o
+/// resultado vira o Personalizado salvo e aplicado.
+AppSettings settingsWithCustomEqBand(
+  AppSettings settings,
+  int band,
+  double value,
+) {
+  final gains = List<double>.of(settings.eqGainsDb);
+  gains[band] = value;
+  return settings.copyWith(
+    eqPreset: kEqCustomPreset,
+    eqGainsDb: List<double>.of(gains),
+    eqCustomGainsDb: gains,
+  );
+}
 
 /// Faixa dos controles, em dB. ±10 cobre o uso em carro sem
 /// distorcer; passos de 1 dB na tela.

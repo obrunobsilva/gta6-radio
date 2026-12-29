@@ -5,7 +5,6 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../core/layout/responsive_layout.dart';
-import '../../domain/models/app_settings.dart';
 import '../../domain/models/station.dart';
 import '../../services/radio_controller.dart';
 import '../equalizer/equalizer_panels.dart';
@@ -222,24 +221,12 @@ class _RadioScreenState extends State<RadioScreen> {
     });
   }
 
-  /// Trocar de seção não sintoniza nem dispara chiado. Entrar no
-  /// Personalizado aplica a última configuração feita à mão.
+  /// Trocar de seção não sintoniza, não dispara chiado e não
+  /// muda a equalização. No Personalizado, os sliders partem
+  /// do som atual; só mexer neles salva e aplica o ajuste.
   void _selectSection(MainSection section) {
     if (section == _section) return;
     setState(() => _section = section);
-    if (section == MainSection.custom &&
-        controller.settings.eqPreset != kEqCustomPreset) {
-      unawaited(
-        controller.updateSettings(
-          controller.settings.copyWith(
-            eqPreset: kEqCustomPreset,
-            eqGainsDb: List<double>.of(
-              controller.settings.eqCustomGainsDb,
-            ),
-          ),
-        ),
-      );
-    }
   }
 
   /// Equalizador/Personalizado com os controles de reprodução

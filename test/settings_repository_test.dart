@@ -55,6 +55,23 @@ void main() {
     expect(kEqPresets['Plano'], [0, 0, 0, 0, 0]);
   });
 
+  test('mexer no Personalizado parte do preset que está tocando', () {
+    const settings = AppSettings(
+      eqPreset: 'Carro',
+      eqGainsDb: [3, 1, 0, 1, 2],
+      eqCustomGainsDb: [0, 0, 0, 0, 0],
+    );
+
+    final adjusted = settingsWithCustomEqBand(settings, 0, 4);
+
+    expect(adjusted.eqPreset, kEqCustomPreset);
+    expect(adjusted.eqGainsDb, [4, 1, 0, 1, 2]);
+    expect(adjusted.eqCustomGainsDb, [4, 1, 0, 1, 2]);
+    // Abrir a tela, sem mexer, não altera as configurações.
+    expect(settings.eqPreset, 'Carro');
+    expect(settings.eqGainsDb, [3, 1, 0, 1, 2]);
+  });
+
   test('personalizado salvo sobrevive à troca de preset', () async {
     final repo = SettingsRepository();
     SharedPreferences.setMockInitialValues({});
