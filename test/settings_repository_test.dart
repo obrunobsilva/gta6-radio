@@ -25,6 +25,18 @@ void main() {
     expect(settings.eqCustomGainsDb, [4, 2, 0, 1, 3]);
   });
 
+  test('presets têm 5 bandas dentro da faixa dos controles', () {
+    for (final entry in kEqPresets.entries) {
+      expect(entry.value, hasLength(kEqBandLabels.length),
+          reason: entry.key);
+      for (final gain in entry.value) {
+        expect(gain, inInclusiveRange(kEqMinDb, kEqMaxDb),
+            reason: entry.key);
+      }
+    }
+    expect(kEqPresets['Plano'], [0, 0, 0, 0, 0]);
+  });
+
   test('personalizada salva sobrevive à troca de preset', () async {
     final repo = SettingsRepository();
     SharedPreferences.setMockInitialValues({});

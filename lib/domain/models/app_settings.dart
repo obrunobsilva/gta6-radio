@@ -80,11 +80,31 @@ const List<String> kEqBandLabels = [
 ];
 
 /// Presets prontos, ganhos em dB por banda (60 Hz → 14 kHz).
-/// Curvas suaves pensadas para alto-falante de porta: reforço
-/// moderado, sem pico exagerado que só aumenta o volume e distorce.
+///
+/// Os de estilo seguem os presets padrão do equalizador de
+/// 5 bandas do Android (Normal, Classical, Dance, Folk,
+/// Heavy Metal, Hip Hop, Jazz, Pop, Rock), com dois ajustes
+/// para não exagerar: o médio do Heavy Metal desce de +9
+/// para +5 dB e o Pop é suavizado. Funk deriva de Hip Hop +
+/// Dance, com grave mais presente. Carro, Celular e Fone de
+/// ouvido cobrem onde o app toca: alto-falante de porta,
+/// alto-falante pequeno do celular (sem grave de 60 Hz para
+/// reproduzir, presença reforçada) e fone (sorriso leve).
 const Map<String, List<double>> kEqPresets = {
   'Plano': [0, 0, 0, 0, 0],
+  'Normal': [3, 0, 0, 0, 3],
   'Carro': [3, 1, 0, 1, 2],
+  'Celular': [-3, 0, 2, 3, 1],
+  'Fone de ouvido': [2, 0, -1, 1, 2],
   'Graves fortes': [5, 3, 0, 0, 1],
   'Voz clara': [-2, -1, 3, 2, 0],
+  'Pop': [-1, 2, 4, 1, -1],
+  'Rock': [5, 3, -1, 3, 5],
+  'Hip Hop': [5, 3, 0, 1, 3],
+  'Funk': [6, 3, -1, 2, 3],
+  'Dance': [6, 0, 2, 4, 1],
+  'Jazz': [4, 2, -2, 2, 5],
+  'Clássica': [5, 3, -2, 4, 4],
+  'Folk': [3, 0, 0, 2, -1],
+  'Heavy Metal': [4, 1, 5, 3, 0],
 };
