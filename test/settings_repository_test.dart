@@ -74,13 +74,60 @@ void main() {
       }
     }
     expect(kEqPresets['Padrão'], [0, 0, 0, 0, 0]);
-    // Curvas normalizadas: média perto de 0 dB, para trocar
-    // de preset mudar o timbre, não o volume geral.
-    for (final entry in kEqPresets.entries) {
-      final mean =
-          entry.value.reduce((a, b) => a + b) / entry.value.length;
-      expect(mean.abs(), lessThanOrEqualTo(0.6), reason: entry.key);
+    // Loudness percebido parelho entre presets: média
+    // ponderada pelas bandas que mais pesam no ouvido
+    // (médios e presença), não média aritmética — esta
+    // cavava cortes profundos e o volume descia ao trocar
+    // de preset (Carro -> Dance, por exemplo).
+    const weights = [0.08, 0.22, 0.30, 0.30, 0.10];
+    double loudness(List<double> gains) {
+      var total = 0.0;
+      for (var i = 0; i < gains.length; i++) {
+        total += gains[i] * weights[i];
+      }
+      return total;
     }
+
+    final levels = [
+      for (final entry in kEqPresets.entries) loudness(entry.value),
+    ];
+    for (final entry in kEqPresets.entries) {
+      expect(
+        loudness(entry.value),
+        inInclusiveRange(-0.1, 0.6),
+        reason: entry.key,
+      );
+      // Nenhum corte fundo: era ele que derrubava o volume.
+      for (final gain in entry.value) {
+        expect(gain, greaterThanOrEqualTo(-3), reason: entry.key);
+      }
+    }
+    final spread =
+        levels.reduce((a, b) => a > b ? a : b) -
+        levels.reduce((a, b) => a < b ? a : b);
+    expect(spread, lessThanOrEqualTo(0.6));
+    // O caso relatado: Carro -> Dance não pode descer.
+    final drop = loudness(kEqPresets['Carro']!) -
+        loudness(kEqPresets['Dance']!);
+    expect(drop.abs(), lessThanOrEqualTo(0.2));
+  });
+
+  test('desenho dos presets de referência do Android', () {
+    // Forma da referência preservada (ordem dos reforços e
+    // cortes), só comprimida: Dance reforça graves e
+    // presença e corta graves-médios, como o original
+    // [6, 0, 2, 4, 1]; Rock é sorriso, com médio cavado.
+    final dance = kEqPresets['Dance']!;
+    expect(dance[0], greaterThan(dance[1]));
+    expect(dance[3], greaterThan(dance[2]));
+    expect(dance[1], lessThan(0));
+    final rock = kEqPresets['Rock']!;
+    expect(rock[2], lessThan(rock[0]));
+    expect(rock[2], lessThan(rock[4]));
+    // Heavy Metal: médio é o pico, sem os +9 dB crus.
+    final metal = kEqPresets['Heavy Metal']!;
+    expect(metal[2], metal.reduce((a, b) => a > b ? a : b));
+    expect(metal[2], lessThanOrEqualTo(2));
   });
 
   test('mexer no Personalizado parte do preset que está tocando', () {

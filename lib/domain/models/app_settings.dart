@@ -84,7 +84,7 @@ AppSettings settingsWithCustomEqBand(
 }
 
 /// Faixa dos controles, em dB. ±10 cobre o uso em carro sem
-/// distorcer; passos de 1 dB na tela.
+/// distorcer; passos de 0,5 dB na tela.
 const double kEqMinDb = -10;
 const double kEqMaxDb = 10;
 
@@ -100,35 +100,39 @@ const List<String> kEqBandLabels = [
 
 /// Presets prontos, ganhos em dB por banda (60 Hz → 14 kHz).
 ///
-/// Os de estilo seguem as curvas dos presets padrão do
-/// equalizador de 5 bandas do Android (Normal, Classical,
-/// Dance, Folk, Heavy Metal, Hip Hop, Jazz, Pop, Rock), com
-/// dois ajustes para não exagerar: o médio do Heavy Metal
-/// desce e o Pop é suavizado. Funk deriva de Hip Hop +
-/// Dance. Carro, Celular e Fone de ouvido cobrem onde o app
-/// toca.
+/// Padrão (Flat), Normal, Pop, Rock, Hip Hop, Dance, Jazz,
+/// Clássica, Folk e Heavy Metal seguem o desenho dos presets
+/// de referência do equalizador de 5 bandas do Android. A
+/// referência é quase só reforço (Dance, por exemplo, é
+/// [6, 0, 2, 4, 1]); aplicar o desenho cru faz o Padrão
+/// soar baixo, e só subtrair a média aritmética cava cortes
+/// profundos nos médios (Dance virava [3, -3, -1, 1, -2] e
+/// o volume percebido descia ao trocar para ele). Por isso
+/// o desenho é comprimido para 55% ao redor de +0,5 dB:
+/// mantém a forma da referência, sem corte fundo, e o
+/// loudness percebido fica parelho entre os presets. No
+/// Heavy Metal o médio da referência (+9 dB) é limitado a
+/// +5 dB antes da compressão, para não estourar.
 ///
-/// Todas as curvas são normalizadas para média perto de
-/// 0 dB: sem isso, os presets antigos eram quase só reforço
-/// (+3 a +5 dB em várias bandas) e o Padrão, zerado, soava
-/// estupidamente baixo em comparação — trocar de preset
-/// mudava o volume geral, não só o timbre. Normalizado, o
-/// preset muda a cor do som e o volume fica onde estava.
+/// Carro, Celular, Fone de ouvido, Graves fortes e Voz
+/// clara são do app (não existem na referência), desenhados
+/// no mesmo critério de loudness. Funk deriva da média de
+/// Hip Hop e Dance já adaptados.
 const Map<String, List<double>> kEqPresets = {
   'Padrão': [0, 0, 0, 0, 0],
-  'Normal': [2, -1, -1, -1, 2],
-  'Carro': [2, 0, -1, 0, 1],
-  'Celular': [-4, -1, 1, 2, 0],
-  'Fone de ouvido': [1, -1, -2, 0, 1],
-  'Graves fortes': [3, 1, -2, -2, -1],
-  'Voz clara': [-2, -1, 3, 2, 0],
-  'Pop': [-2, 1, 3, 0, -2],
-  'Rock': [2, 0, -4, 0, 2],
-  'Hip Hop': [3, 1, -2, -1, 1],
-  'Funk': [3, 0, -4, -1, 0],
-  'Dance': [3, -3, -1, 1, -2],
-  'Jazz': [2, 0, -4, 0, 3],
-  'Clássica': [2, 0, -5, 1, 1],
-  'Folk': [2, -1, -1, 1, -2],
-  'Heavy Metal': [1, -2, 2, 0, -3],
+  'Normal': [1.5, 0, 0, 0, 1.5],
+  'Carro': [2, 0.5, -0.5, 0.5, 1],
+  'Celular': [-3, 0, 1, 1.5, 0],
+  'Fone de ouvido': [1.5, 0, -0.5, 0.5, 1.5],
+  'Graves fortes': [3.5, 1.5, -0.5, -0.5, -0.5],
+  'Voz clara': [-2.5, -1, 1.5, 1.5, -0.5],
+  'Pop': [-1, 0.5, 2, 0, -1.5],
+  'Rock': [1.5, 0.5, -1.5, 0.5, 1.5],
+  'Hip Hop': [2, 1, -1, -0.5, 1],
+  'Funk': [3, 0, -0.5, 0.5, 0],
+  'Dance': [2.5, -1, 0, 1.5, -0.5],
+  'Jazz': [1.5, 0.5, -2, 0.5, 2],
+  'Clássica': [1.5, 0.5, -2, 1, 1],
+  'Folk': [1.5, 0, 0, 1, -0.5],
+  'Heavy Metal': [1, -1, 1.5, 0, -1.5],
 };

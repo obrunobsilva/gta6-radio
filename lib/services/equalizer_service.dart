@@ -20,6 +20,7 @@ class EqualizerService {
   AndroidEqualizerParameters? _parameters;
   List<double>? _desiredGainsDb;
   List<double>? _appliedGainsDb;
+  bool _enabled = false;
   bool _retrying = false;
 
   /// Aplicações são serializadas e só a mais recente vale.
@@ -35,11 +36,6 @@ class EqualizerService {
 
   Future<void> init(List<double> gainsDb) async {
     _desiredGainsDb = List<double>.of(gainsDb);
-    try {
-      await equalizer.setEnabled(true);
-    } catch (_) {
-      return;
-    }
     await _enqueueApply();
   }
 
@@ -80,6 +76,14 @@ class EqualizerService {
     final gainsDb = _desiredGainsDb;
     if (gainsDb == null || gainsDb.isEmpty) return true;
     if (_sameGains(gainsDb, _appliedGainsDb)) return true;
+    if (!_enabled) {
+      try {
+        await equalizer.setEnabled(true);
+        _enabled = true;
+      } catch (_) {
+        return false;
+      }
+    }
     if (_parameters == null) {
       try {
         _parameters = await equalizer.parameters.timeout(
@@ -92,19 +96,41 @@ class EqualizerService {
     final params = _parameters;
     if (params == null) return false;
     final bands = params.bands;
-    for (var i = 0; i < bands.length; i++) {
-      // Ajuste mais novo chegou no meio: abandona este, o
-      // enfileirado aplica o valor final inteiro.
-      if (generation != _applyGeneration) return true;
+    double targetGain(int i) {
       final slot = bands.length == 1
           ? 0
           : (i * (gainsDb.length - 1) / (bands.length - 1)).round();
-      final gain = gainsDb[slot].clamp(
-        params.minDecibels,
-        params.maxDecibels,
-      );
+      return gainsDb[slot]
+          .clamp(params.minDecibels, params.maxDecibels)
+          .toDouble();
+    }
+
+    // Reforços antes dos cortes: aplicar banda a banda na
+    // ordem natural fazia o volume mergulhar no meio da
+    // troca de preset, quando os cortes entravam antes dos
+    // reforços que compensam.
+    final order = List<int>.generate(bands.length, (i) => i)
+      ..sort((a, b) {
+        final applied = _appliedGainsDb;
+        double delta(int i) {
+          if (applied == null || applied.length != gainsDb.length) {
+            return targetGain(i);
+          }
+          final slot = bands.length == 1
+              ? 0
+              : (i * (gainsDb.length - 1) / (bands.length - 1))
+                  .round();
+          return targetGain(i) - applied[slot];
+        }
+
+        return delta(b).compareTo(delta(a));
+      });
+    for (final i in order) {
+      // Ajuste mais novo chegou no meio: abandona este, o
+      // enfileirado aplica o valor final inteiro.
+      if (generation != _applyGeneration) return true;
       try {
-        await bands[i].setGain(gain.toDouble());
+        await bands[i].setGain(targetGain(i));
       } catch (_) {
         return false;
       }

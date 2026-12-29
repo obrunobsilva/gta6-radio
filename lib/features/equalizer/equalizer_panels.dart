@@ -269,16 +269,23 @@ class CustomEqualizerPanel extends StatelessWidget {
         value: value,
         min: kEqMinDb,
         max: kEqMaxDb,
-        divisions: 20,
-        label: '${value.round()} dB',
+        divisions: 40,
+        label: _formatDb(value),
         onChanged: (next) => _applyCustom(band, next, persist: false),
         onChangeEnd: (next) => _applyCustom(band, next, persist: true),
       ),
     );
   }
 
+  String _formatDb(double value) {
+    final text = value == value.roundToDouble()
+        ? value.round().toString()
+        : value.toStringAsFixed(1).replaceAll('.', ',');
+    return '$text dB';
+  }
+
   String _valueLabel(int band) =>
-      '${controller.settings.eqGainsDb[band].round()} dB';
+      _formatDb(controller.settings.eqGainsDb[band]);
 
   Widget _horizontalBands(BuildContext context) {
     final narrow = MediaQuery.sizeOf(context).width < 600;
