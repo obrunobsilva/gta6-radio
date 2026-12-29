@@ -95,29 +95,14 @@ class EqualizerService {
     final gainsDb = _desiredGainsDb;
     if (gainsDb == null || gainsDb.isEmpty) return true;
     if (_sameGains(gainsDb, _appliedGainsDb)) return true;
-    // Curva zerada (Padrão) desliga o efeito em vez de deixar
-    // o equalizador inserido na sessão com todas as bandas em
-    // 0: efeito inserido pode custar headroom/atenuação no
-    // aparelho mesmo sem reforço nenhum, e o volume natural
-    // saía abaixo do real. Desligado, Padrão é bypass de
-    // verdade, som natural das músicas.
+    // O efeito fica ligado também na curva zerada (Padrão):
+    // desligar ao voltar ao Padrão tirava o equalizador da
+    // cadeia no meio da música e o volume caía bem mais do
+    // que o reforço do preset anterior justificava (relato
+    // Carro -> Padrão). Com o EQ sempre inserido, Padrão é
+    // a mesma cadeia com ganhos em 0 e a troca de preset
+    // muda só a curva, sem salto de nível do engate.
     final stagedGainsDb = eqGainsWithHeadroom(gainsDb);
-    if (stagedGainsDb.every((gain) => gain == 0)) {
-      if (_enabled) {
-        try {
-          await equalizer
-              .setEnabled(false)
-              .timeout(const Duration(seconds: 1));
-          _enabled = false;
-        } catch (_) {
-          return false;
-        }
-      }
-      if (generation == _applyGeneration) {
-        _appliedGainsDb = List<double>.of(gainsDb);
-      }
-      return true;
-    }
     // Parâmetros e ganhos ANTES de ligar o efeito: ligar
     // primeiro inseria o EQ na sessão com a curva anterior/
     // padrão do aparelho e só depois os ganhos entravam —
@@ -151,11 +136,10 @@ class EqualizerService {
     final params = _parameters;
     if (params == null) return false;
     final bands = params.bands;
-    // stagedGainsDb já vem com a compensação de headroom:
-    // curva com reforço acima do teto (Personalizado no talo)
-    // desce inteira pelo excesso, mantendo o desenho. Sem
-    // isso, o pico passava da folga das músicas e o limitador
-    // do aparelho comprimia o corpo, soando mais baixo.
+    // stagedGainsDb já vem com a compensação de headroom e
+    // loudness (ver eqGainsWithHeadroom): sem ela, o pico
+    // passava da folga das músicas e o limitador do aparelho
+    // comprimia o corpo, soando mais baixo.
     double targetGain(int i) {
       final slot = bands.length == 1
           ? 0

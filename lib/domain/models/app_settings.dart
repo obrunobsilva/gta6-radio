@@ -108,27 +108,55 @@ const double kEqMaxDb = 10;
 /// RMS abaixo do Padrão e pico travado no mesmo teto).
 const double kEqMaxBoostDb = 1.5;
 
-/// Compensação de headroom: se alguma banda passa do teto, a
-/// curva inteira desce pelo excesso antes de aplicar. O
-/// desenho (diferença entre bandas) fica intacto, só o nível
-/// absoluto cai — é o gain staging padrão de equalizador.
-/// Vale sobretudo para o Personalizado, onde o usuário pode
-/// pedir +10 dB numa banda; os presets prontos já nascem
-/// dentro do teto e passam sem compensação.
+/// Teto do loudness percebido de uma curva, em dB ponderados
+/// (médios/presença pesam mais no ouvido). Sem isto, o
+/// Personalizado com tudo reforçado tocava bem mais alto que
+/// os presets e voltar ao Padrão derrubava o volume muito
+/// além do desenho da curva.
+const double kEqMaxLoudnessDb = 0.45;
+const List<double> _kEqLoudnessWeights = [
+  0.08,
+  0.22,
+  0.30,
+  0.30,
+  0.10,
+];
+
+/// Loudness percebido aproximado da curva, em dB ponderados.
+double eqLoudnessDb(List<double> gainsDb) {
+  if (gainsDb.length != _kEqLoudnessWeights.length) return 0;
+  var total = 0.0;
+  for (var i = 0; i < gainsDb.length; i++) {
+    final gain = gainsDb[i].isFinite ? gainsDb[i] : 0.0;
+    total += gain * _kEqLoudnessWeights[i];
+  }
+  return total;
+}
+
+/// Compensação de headroom e loudness, sobretudo para o
+/// Personalizado, onde o usuário pode pedir +10 dB: reforço
+/// acima do teto é cortado banda a banda (descer a curva
+/// inteira pelo excesso derrubava o volume todo ao subir
+/// uma banda só), e se mesmo assim a curva soaria alta
+/// demais, ela desce pelo excesso de loudness. Os presets
+/// prontos já nascem dentro dos tetos e passam sem
+/// compensação, então trocar de preset muda o timbre, não
+/// o volume.
 List<double> eqGainsWithHeadroom(List<double> gainsDb) {
   if (gainsDb.isEmpty) return const [];
   // NaN/infinito não entra na conta nem sai para o efeito:
   // vira 0 dB, senão o máximo e a curva inteira viram NaN.
-  final gains = [
-    for (final gain in gainsDb) gain.isFinite ? gain : 0.0,
+  var gains = [
+    for (final gain in gainsDb)
+      gain.isFinite
+          ? gain.clamp(kEqMinDb, kEqMaxBoostDb).toDouble()
+          : 0.0,
   ];
-  var maxGain = gains.first;
-  for (final gain in gains) {
-    if (gain > maxGain) maxGain = gain;
+  final loudnessExcess = eqLoudnessDb(gains) - kEqMaxLoudnessDb;
+  if (loudnessExcess > 0) {
+    gains = [for (final gain in gains) gain - loudnessExcess];
   }
-  final excess = maxGain - kEqMaxBoostDb;
-  if (excess <= 0) return gains;
-  return [for (final gain in gains) gain - excess];
+  return gains;
 }
 
 /// Bandas do equalizador de 5 faixas do Android (centros típicos
@@ -149,21 +177,28 @@ const List<String> kEqBandLabels = [
 /// deles salvo cai para o Padrão no load (ver
 /// [kEqRemovedPresets]), sem perder o Personalizado.
 ///
-/// As curvas seguem os desenhos clássicos de cada preset,
-/// comprimidos para não cavar cortes fundos nem derrubar o
-/// loudness percebido ao trocar de um para outro.
+/// Desenhos dos presets clássicos de renome, fora do padrão
+/// Android: Rock e Pop mapeados dos valores publicados do
+/// VLC/VideoLAN (equalizer_presets.h, 10 bandas); Jazz e
+/// Clássica no desenho dos presets do iTunes/iPod (Apple) —
+/// Clássica em V, Jazz o mesmo V mais suave, com menos
+/// presença e graves-médios mais cheios; Carro é a
+/// compensação tipo loudness das multimídias Sony/Pioneer
+/// (pontas reforçadas, médios recuados).
 ///
-/// Nenhum preset passa de [kEqMaxBoostDb] em banda nenhuma:
-/// acima da folga de pico das músicas (-1,5 dB), o
-/// limitador do aparelho segurava o corpo e o preset soava
-/// mais baixo/abafado que o Padrão.
+/// Tudo comprimido para as 5 bandas sem cavar cortes fundos:
+/// nenhum preset passa de [kEqMaxBoostDb] (acima da folga
+/// de pico das músicas, -1,5 dB, o limitador do aparelho
+/// segurava o corpo) e o loudness percebido fica parelho
+/// entre todos, para trocar de preset mudar o timbre, não
+/// o volume.
 const Map<String, List<double>> kEqPresets = {
   'Padrão': [0, 0, 0, 0, 0],
   'Carro': [1.5, 0.5, -0.5, 0.5, 1],
-  'Pop': [-1, 0.5, 1.5, 0, -1.5],
-  'Rock': [1.5, 0.5, -1.5, 0.5, 1.5],
-  'Jazz': [1.5, 0.5, -2, 0.5, 1.5],
-  'Clássica': [1.5, 0.5, -2, 1, 1],
+  'Pop': [-0.5, 1, 1, 0, -0.5],
+  'Rock': [1.5, 0, -0.5, 1, 1.5],
+  'Jazz': [1, 0.5, -0.5, 0, 1],
+  'Clássica': [1, 0, -1, 0.5, 1.5],
 };
 
 /// Presets que existiram e foram removidos. Quem tinha um

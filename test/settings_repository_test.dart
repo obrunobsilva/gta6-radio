@@ -141,16 +141,18 @@ void main() {
       eqGainsWithHeadroom(kEqPresets['Rock']!),
       kEqPresets['Rock'],
     );
-    // Acima do teto, a curva inteira desce pelo excesso e
-    // o desenho (diferença entre bandas) fica intacto.
+    // Acima do teto, o reforço é cortado banda a banda e
+    // os cortes ficam: descer a curva inteira pelo excesso
+    // derrubava o volume ao subir uma banda só.
     expect(
       eqGainsWithHeadroom([10, 5, 0, -5, 2]),
-      [1.5, -3.5, -8.5, -13.5, -6.5],
+      [1.5, 1.5, 0, -5, 1.5],
     );
-    // Reforço igual em tudo não vira volume: desce ao teto.
+    // Reforço igual em tudo não vira volume: desce até o
+    // teto de loudness percebido, não só o de banda.
     expect(
       eqGainsWithHeadroom([5, 5, 5, 5, 5]),
-      [1.5, 1.5, 1.5, 1.5, 1.5],
+      everyElement(closeTo(0.45, 0.001)),
     );
     expect(eqGainsWithHeadroom([]), isEmpty);
   });
@@ -172,6 +174,48 @@ void main() {
     final classica = kEqPresets['Clássica']!;
     expect(classica[3], greaterThan(classica[2]));
     expect(classica[4], greaterThan(classica[2]));
+  });
+
+  test('nenhuma transição de preset salta o volume', () {
+    // Todas as trocas entre presets prontos: o loudness
+    // percebido aplicado difere no máximo o teto, para
+    // voltar ao Padrão (ou ir a qualquer outro) não dar
+    // aquela baixada maior que o reforço justificava.
+    final applied = {
+      for (final entry in kEqPresets.entries)
+        entry.key: eqLoudnessDb(eqGainsWithHeadroom(entry.value)),
+    };
+    for (final from in applied.entries) {
+      for (final to in applied.entries) {
+        expect(
+          (to.value - from.value).abs(),
+          lessThanOrEqualTo(kEqMaxLoudnessDb),
+          reason: '${from.key} -> ${to.key}',
+        );
+      }
+    }
+    // Personalizado extremo também entra compensado: nem
+    // tudo no talo, nem V fundo, saltam além do teto ao
+    // entrar/sair dele para qualquer preset.
+    final customs = [
+      [10.0, 10, 10, 10, 10],
+      [1.5, 1.5, 1.5, 1.5, 1.5],
+      // Grave no talo a partir do Carro e médio no talo:
+      // o reforço corta no teto sem derrubar o resto.
+      [4.0, 0.5, -0.5, 0.5, 1],
+      [0.0, 0, 10, 0, 0],
+    ];
+    for (final custom in customs) {
+      final level = eqLoudnessDb(eqGainsWithHeadroom(custom));
+      expect(level, lessThanOrEqualTo(kEqMaxLoudnessDb + 0.001));
+      for (final preset in applied.entries) {
+        expect(
+          (preset.value - level).abs(),
+          lessThanOrEqualTo(kEqMaxLoudnessDb + 0.001),
+          reason: 'Personalizado -> ${preset.key}',
+        );
+      }
+    }
   });
 
   test('preset removido salvo cai para o Padrão', () async {
@@ -262,7 +306,7 @@ void main() {
   test('headroom ignora NaN e banda custom valida/clampa', () {
     expect(
       eqGainsWithHeadroom([double.nan, 5, 0, 0, 0]),
-      [-3.5, 1.5, -3.5, -3.5, -3.5],
+      [0, 1.5, 0, 0, 0],
     );
     const settings = AppSettings(eqGainsDb: [0, 0, 0, 0, 0]);
     // Banda fora da lista ou valor não finito: não mexe.
