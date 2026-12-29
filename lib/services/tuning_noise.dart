@@ -13,17 +13,37 @@ import 'tuning_noise_data.dart';
 /// Pré-carregado e em loop sem emenda: durante o arrasto da fileira
 /// ele toca contínuo, sem repetição perceptível, e resolve com um
 /// fade rápido quando a música entra.
+///
+/// handleInterruptions desligado é essencial: quem manda na
+/// sessão/foco é o player da música. Ao pausar a música no
+/// início do arrasto, ele desativa a sessão e isso gera um
+/// evento de interrupção; com o tratamento ligado (padrão do
+/// just_audio), o player do chiado se pausava sozinho nesse
+/// evento e o chiado simplesmente não soava, mesmo tocando.
 class TuningNoise {
-  final AudioPlayer _player =
-      AudioPlayer(handleAudioSessionActivation: false);
+  final AudioPlayer _player = AudioPlayer(
+    handleAudioSessionActivation: false,
+    handleInterruptions: false,
+  );
   String? _path;
   bool _looping = false;
   int _session = 0;
+  Future<void>? _initializing;
 
   bool get available => _path != null;
   bool get looping => _looping;
 
-  Future<void> init() async {
+  /// Idempotente e repetível: se falhar na abertura (arquivo
+  /// temporário, player ocupado), o próximo arrasto tenta de
+  /// novo em vez de o chiado ficar morto até reabrir o app.
+  Future<void> init() {
+    if (_path != null) return Future<void>.value();
+    return _initializing ??= _init().whenComplete(() {
+      _initializing = null;
+    });
+  }
+
+  Future<void> _init() async {
     try {
       final dir = await getTemporaryDirectory();
       // v7: chiado 5 dB mais alto; não reaproveitar cache anterior.
@@ -47,9 +67,32 @@ class TuningNoise {
   /// entrava com a estação já sendo selecionada. Retoma de onde
   /// pausou — ponto já arbitrário, arrastos não soam iguais.
   Future<void> startLoop() async {
-    if (_path == null || _looping) return;
+    if (_looping) return;
     _looping = true;
-    _session++;
+    final session = ++_session;
+    if (_path == null) {
+      // Inicialização falhou na abertura: tenta de novo agora,
+      // ainda durante o arrasto, em vez de ficar sem chiado.
+      await init();
+      // Resolve/stop no meio-tempo assumiu: não começar atrasado.
+      if (session != _session || !_looping) return;
+      if (_path == null) {
+        _looping = false;
+        return;
+      }
+    }
+    try {
+      // Fonte perdida (player resetado por erro/interrupção do
+      // sistema): recarrega antes de tocar, senão play() é mudo.
+      if (_player.audioSource == null) {
+        await _player.setFilePath(_path!);
+        await _player.setLoopMode(LoopMode.one);
+        if (session != _session || !_looping) return;
+      }
+    } catch (_) {
+      _looping = false;
+      return;
+    }
     unawaited(_player.setVolume(1));
     // Não aguardar play(): o Future só completa ao pausar/terminar.
     unawaited(_player.play());

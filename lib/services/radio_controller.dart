@@ -145,11 +145,15 @@ class RadioController extends ChangeNotifier {
     // Estação inicial definida já na abertura: a moldura de seleção
     // aparece de cara, mesmo antes/sem pacote de músicas.
     currentStation = _initialStation();
+    // Chiado inicializa em paralelo: efeito de áudio lento ou
+    // travado na abertura (EQ/ganho) não pode atrasar nem
+    // impedir o chiado de ficar pronto.
+    final noiseInit = _noise.init();
     await equalizer.init(
       settings.eqGainsDb,
       volumeGainEnabled: settings.volumeGainEnabled,
     );
-    await _noise.init();
+    await noiseInit;
 
     handler.onSkipNext = next;
     handler.onSkipPrevious = previous;
@@ -274,8 +278,14 @@ class RadioController extends ChangeNotifier {
     if (!settings.tuningNoiseEnabled ||
         _dragTuning ||
         currentStation == null ||
-        currentTrack == null ||
-        !_noise.available) {
+        currentTrack == null) {
+      return;
+    }
+    if (!_noise.available) {
+      // Chiado não inicializou na abertura: não corta a música
+      // neste arrasto, mas tenta inicializar de novo para o
+      // próximo — sem isso ele ficava morto até reabrir o app.
+      unawaited(_noise.init());
       return;
     }
     _dragTuning = true;
@@ -757,6 +767,10 @@ class RadioController extends ChangeNotifier {
     // carregamento demorado sem buraco de silêncio.
     final noiseOn =
         withNoise && settings.tuningNoiseEnabled && _noise.available;
+    if (withNoise && settings.tuningNoiseEnabled && !_noise.available) {
+      // Recupera para a próxima troca, sem atrasar esta.
+      unawaited(_noise.init());
+    }
     if (noiseOn && !_noise.looping) {
       unawaited(_noise.startLoop());
       await player.pause();

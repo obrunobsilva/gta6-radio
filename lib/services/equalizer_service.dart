@@ -136,7 +136,12 @@ class EqualizerService {
     if (_sameGains(gainsDb, _appliedGainsDb)) return true;
     if (!_enabled) {
       try {
-        await equalizer.setEnabled(true);
+        // Com timeout, igual ao resto: efeito que não responde
+        // na abertura não pode travar a inicialização do app
+        // (chiado e primeira sintonia vêm depois dela).
+        await equalizer
+            .setEnabled(true)
+            .timeout(const Duration(seconds: 1));
         _enabled = true;
       } catch (_) {
         return false;
