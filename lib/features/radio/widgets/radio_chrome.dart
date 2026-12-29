@@ -109,9 +109,20 @@ class RadioHeader extends StatelessWidget {
     // Com o título visível em tela estreita não sobra centro:
     // aí o aviso desce para uma linha própria, abaixo do topo.
     // Celular deitado: respiro maior das bordas (cantos
-    // arredondados deixavam a engrenagem colada na direita);
-    // simétrico, o aviso continua no centro exato.
+    // arredondados deixavam a engrenagem colada na direita).
+    // O recorte da câmera empurra um lado pela SafeArea e o
+    // outro não, então o lado sem recorte ganha a diferença:
+    // logo e engrenagem ficam à mesma distância visual das
+    // bordas. Multimídia (não compacto) segue intocada.
     final horizontalPadding = !compact ? 24.0 : portrait ? 16.0 : 28.0;
+    final viewPadding = MediaQuery.viewPaddingOf(context);
+    final cutoutDiff = compact && !portrait
+        ? viewPadding.left - viewPadding.right
+        : 0.0;
+    final leftPadding =
+        horizontalPadding + (cutoutDiff < 0 ? -cutoutDiff : 0.0);
+    final rightPadding =
+        horizontalPadding + (cutoutDiff > 0 ? cutoutDiff : 0.0);
     var leftWidth = logoHeight * 1280 / 972;
     if (showTitle) {
       final titleWidth = _textWidth(context, 'RÁDIO', titleStyle);
@@ -122,8 +133,13 @@ class RadioHeader extends StatelessWidget {
     }
     final side = leftWidth > gearSize ? leftWidth : gearSize;
     final reserve = side + (compact ? 8 : 16);
+    final safeInset = compact && !portrait
+        ? viewPadding.left + viewPadding.right
+        : 0.0;
     final available = MediaQuery.sizeOf(context).width -
-        2 * horizontalPadding -
+        safeInset -
+        leftPadding -
+        rightPadding -
         2 * reserve;
     final messageBelow =
         controller.errorMessage != null && available < 140;
@@ -148,9 +164,9 @@ class RadioHeader extends StatelessWidget {
     );
     return Padding(
       padding: EdgeInsets.fromLTRB(
-        horizontalPadding,
+        leftPadding,
         compact ? 6 : 12,
-        horizontalPadding,
+        rightPadding,
         0,
       ),
       child: messageBelow
