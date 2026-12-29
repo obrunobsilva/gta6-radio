@@ -499,8 +499,11 @@ class _SettingsScreenState extends State<SettingsScreen> {
   }
 
   Widget _section(String text) {
+    // Tela baixa (celular deitado, multimídia): respiro menor
+    // entre seções para não empurrar os controles para longe.
+    final short = MediaQuery.sizeOf(context).height < 500;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(4, 26, 4, 10),
+      padding: EdgeInsets.fromLTRB(4, short ? 18 : 26, 4, 10),
       child: Text(
         text.toUpperCase(),
         style: const TextStyle(
@@ -766,7 +769,10 @@ class _SettingsScreenState extends State<SettingsScreen> {
     return _card([
       LayoutBuilder(
         builder: (context, constraints) {
-          if (constraints.maxWidth >= 720) {
+          // 640 alcança o celular deitado (800 de largura viram
+          // ~716 úteis dentro do cartão): duas colunas lá também,
+          // sem dobrar a rolagem. No celular em pé segue uma.
+          if (constraints.maxWidth >= 640) {
             // Altura do tile acompanha a fonte do sistema.
             final textScale = MediaQuery.textScalerOf(context).scale(1);
             return GridView.count(
@@ -821,31 +827,40 @@ class _SettingsScreenState extends State<SettingsScreen> {
       if (mounted) setState(() {});
     }
 
+    // Vertical estreito: 17 chips comeriam umas 5 linhas e
+    // empurrariam os controles para longe, então o preset vira
+    // um seletor compacto que abre a lista deslizante por baixo.
+    // Horizontal/multimídia têm largura de sobra: chips à vista,
+    // troca num toque só.
+    final narrow = MediaQuery.sizeOf(context).width < 600;
     return _card([
-      Wrap(
-        spacing: 10,
-        runSpacing: 10,
-        children: [
-          for (final preset in kEqPresets.keys)
+      if (narrow)
+        _presetSelector(applyPreset)
+      else
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final preset in kEqPresets.keys)
+              ChoiceChip(
+                label: Text(preset),
+                selected: settings.eqPreset == preset,
+                onSelected: (_) => applyPreset(preset, kEqPresets[preset]!),
+              ),
             ChoiceChip(
-              label: Text(preset),
-              selected: settings.eqPreset == preset,
-              onSelected: (_) => applyPreset(preset, kEqPresets[preset]!),
+              label: const Text(kEqCustomPreset),
+              selected: settings.eqPreset == kEqCustomPreset,
+              onSelected: (_) =>
+                  applyPreset(kEqCustomPreset, settings.eqCustomGainsDb),
             ),
-          ChoiceChip(
-            label: const Text(kEqCustomPreset),
-            selected: settings.eqPreset == kEqCustomPreset,
-            onSelected: (_) =>
-                applyPreset(kEqCustomPreset, settings.eqCustomGainsDb),
-          ),
-        ],
-      ),
+          ],
+        ),
       const SizedBox(height: 10),
       for (var i = 0; i < kEqBandLabels.length; i++)
         Row(
           children: [
             SizedBox(
-              width: MediaQuery.sizeOf(context).width < 600 ? 96 : 140,
+              width: MediaQuery.sizeOf(context).width < 600 ? 104 : 140,
               child: Text(
                 kEqBandLabels[i],
                 maxLines: 2,
@@ -895,6 +910,136 @@ class _SettingsScreenState extends State<SettingsScreen> {
         ),
       ),
     ]);
+  }
+
+  /// Seletor de preset do celular em pé: uma linha com o preset
+  /// atual; tocar abre a lista deslizante (bottom sheet) com
+  /// todos os presets e a Personalizada.
+  Widget _presetSelector(
+    Future<void> Function(String preset, List<double> gains) applyPreset,
+  ) {
+    return Row(
+      children: [
+        const Text(
+          'Preset',
+          style: TextStyle(
+            fontFamily: _Neutral.font,
+            fontSize: 16,
+            color: _Neutral.muted,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: OutlinedButton(
+            onPressed: () => _openPresetSheet(applyPreset),
+            style: OutlinedButton.styleFrom(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+              alignment: Alignment.centerLeft,
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    settings.eqPreset,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const Icon(Icons.expand_more, size: 22),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _openPresetSheet(
+    Future<void> Function(String preset, List<double> gains) applyPreset,
+  ) async {
+    final entries = <(String, List<double>)>[
+      for (final preset in kEqPresets.entries) (preset.key, preset.value),
+      (kEqCustomPreset, settings.eqCustomGainsDb),
+    ];
+    String gainsSummary(List<double> gains) => gains
+        .map(
+          (gain) => gain.round() > 0 ? '+${gain.round()}' : '${gain.round()}',
+        )
+        .join('  ');
+    await showModalBottomSheet<void>(
+      context: context,
+      backgroundColor: _Neutral.card,
+      showDragHandle: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(18)),
+      ),
+      builder: (sheetContext) => Theme(
+        data: _neutralTheme(sheetContext),
+        child: SafeArea(
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.72,
+            ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(20, 4, 20, 8),
+                  child: Text(
+                    'PRESET DO EQUALIZADOR',
+                    style: TextStyle(
+                      fontFamily: _Neutral.font,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 1.4,
+                      color: _Neutral.text,
+                    ),
+                  ),
+                ),
+                Flexible(
+                  child: ListView.builder(
+                    shrinkWrap: true,
+                    itemCount: entries.length,
+                    itemBuilder: (context, index) {
+                      final (name, gains) = entries[index];
+                      final selected = settings.eqPreset == name;
+                      return ListTile(
+                        title: Text(
+                          name,
+                          style: TextStyle(
+                            fontFamily: _Neutral.font,
+                            fontSize: 18,
+                            fontWeight:
+                                selected ? FontWeight.w700 : FontWeight.w400,
+                            color: _Neutral.text,
+                          ),
+                        ),
+                        subtitle: Text(
+                          '${gainsSummary(gains)} dB',
+                          style: const TextStyle(
+                            fontFamily: _Neutral.font,
+                            fontSize: 14,
+                            color: _Neutral.faint,
+                          ),
+                        ),
+                        trailing: selected
+                            ? const Icon(Icons.check, color: _Neutral.text)
+                            : null,
+                        onTap: () async {
+                          Navigator.of(sheetContext).pop();
+                          await applyPreset(name, gains);
+                        },
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }
 
